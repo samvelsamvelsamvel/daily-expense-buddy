@@ -1,0 +1,594 @@
+import { useEffect, useMemo, useState } from 'react';
+import { supabase, isSupabaseConfigured } from './supabaseClient.js';
+
+const CATEGORIES = ['Food', 'Bus', 'Recharge', 'Fun', 'Other'];
+const CATEGORY_ICONS = { Food: '🍛', Bus: '🚌', Recharge: '📱', Fun: '🎉', Other: '🧾' };
+const DEFAULT_LIMIT = 300;
+
+// Local date as YYYY-MM-DD (uses the user's own timezone, not UTC).
+function toLocalDateString(date = new Date()) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+// Monday of the current week, as YYYY-MM-DD.
+function startOfWeekString() {
+  const now = new Date();
+  const day = now.getDay(); // 0 = Sunday
+  const diffToMonday = day === 0 ? -6 : 1 - day;
+  const monday = new Date(now.getFullYear(), now.getMonth(), now.getDate() + diffToMonday);
+  return toLocalDateString(monday);
+}
+
+function formatRupees(value) {
+  const n = Number(value) || 0;
+  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+}
+
+function friendlyDayLabel(dateString) {
+  const today = toLocalDateString();
+  const yesterday = toLocalDateString(new Date(Date.now() - 86400000));
+  if (dateString === today) return 'Today';
+  if (dateString === yesterday) return 'Yesterday';
+  const d = new Date(`${dateString}T00:00:00`);
+  return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+export default function App() {
+  if (!isSupabaseConfigured) return <SetupScreen />;
+  return <ExpenseBuddy />;
+}
+
+function SetupScreen() {
+  return (
+    <main className="shell">
+      <section className="card setup">
+        <h1>💸 Daily Expense Buddy</h1>
+        <p>Almost there — this app needs its database connection before anyone can sign in.</p>
+        <p>Nothing is being saved right now, and there is no demo data. To finish setup:</p>
+        <ol>
+          <li>Create a free Supabase project.</li>
+          <li>Run <code>supabase/schema.sql</code> in the Supabase SQL Editor.</li>
+          <li>
+            Copy <code>.env.example</code> to <code>.env</code> and fill in{' '}
+            <code>VITE_SUPABASE_URL</code> and <code>VITE_SUPABASE_ANON_KEY</code>{' '}
+            (Supabase → Project Settings → API).
+          </li>
+          <li>Restart the app locally, or redeploy it on Vercel after adding the same two environment variables there.</li>
+        </ol>
+        <p className="muted">Full beginner-friendly steps are in README.md.</p>
+      </section>
+    </main>
+  );
+}
+
+function ExpenseBuddy() {
+  const [user, setUser] = useState(null);
+  const [authLoading, setAuthLoading] = useState(true);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
+      setAuthLoading(false);
+    });
+    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
+      setAuthLoading(false);
+    });
+    return () => listener.subscription.unsubscribe();
+  }, []);
+
+  if (authLoading) {
+    return (
+      <main className="shell">
+        <p className="center muted">Loading…</p>
+      </main>
+    );
+  }
+
+  if (!user) return <AuthScreen />;
+  return <HomeScreen user={user} />;
+}
+
+function AuthScreen() {
+  const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    setBusy(true);
+    setMessage('');
+    setError('');
+    try {
+      if (mode === 'signup') {
+        const { data, error: signUpError } = await supabase.auth.signUp({
+          email: email.trim(),
+          password,
+        });
+        if (signUpError) throw signUpError;
+        if (!data.session) {
+          // Email confirmation is turned on in Supabase.
+          setMessage(
+            'Account created! Please check your email and tap the confirmation link, then come back and sign in.',
+          );
+          setMode('signin');
+        }
+        // If a session came back, onAuthStateChange takes us to Home.
+      } else {
+        const { error: signInError } = await supabase.auth.signInWithPassword({
+          email: email.trim(),
+          password,
+        });
+        if (signInError) throw signInError;
+      }
+    } catch (err) {
+      setError(err.message || 'Something went wrong. Please try again.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <main className="shell">
+      <section className="card auth">
+        <h1>💸 Daily Expense Buddy</h1>
+        <p className="muted">
+          Track your small daily expenses. Your data is private — only you can see it.
+        </p>
+
+        <div className="tabs" role="tablist">
+          <button
+            type="button"
+            className={mode === 'signin' ? 'tab active' : 'tab'}
+            onClick={() => setMode('signin')}
+          >
+            Sign in
+          </button>
+          <button
+            type="button"
+            className={mode === 'signup' ? 'tab active' : 'tab'}
+            onClick={() => setMode('signup')}
+          >
+            Create account
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit}>
+          <label>
+            Email
+            <input
+              type="email"
+              required
+              autoComplete="email"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              placeholder="you@example.com"
+            />
+          </label>
+          <label>
+            Password
+            <input
+              type="password"
+              required
+              minLength={6}
+              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              placeholder="At least 6 characters"
+            />
+          </label>
+          {message && <p className="notice success">{message}</p>}
+          {error && <p className="notice error">{error}</p>}
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? 'Please wait…' : mode === 'signup' ? 'Create my account' : 'Sign in'}
+          </button>
+        </form>
+      </section>
+    </main>
+  );
+}
+
+function HomeScreen({ user }) {
+  const [expenses, setExpenses] = useState([]);
+  const [dailyLimit, setDailyLimit] = useState(DEFAULT_LIMIT);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [editing, setEditing] = useState(null); // expense object or 'new' or null
+  const [editingLimit, setEditingLimit] = useState(false);
+
+  async function loadData() {
+    setLoading(true);
+    setError('');
+    // Every query is scoped to the signed-in user. Row Level Security
+    // in the database enforces the same rule on the server side.
+    const [expensesResult, settingsResult] = await Promise.all([
+      supabase
+        .from('expenses')
+        .select('*')
+        .eq('user_id', user.id)
+        .order('expense_date', { ascending: false })
+        .order('created_at', { ascending: false }),
+      supabase
+        .from('user_settings')
+        .select('*')
+        .eq('user_id', user.id)
+        .maybeSingle(),
+    ]);
+
+    if (expensesResult.error) {
+      setError(`Could not load expenses: ${expensesResult.error.message}`);
+    } else {
+      setExpenses(expensesResult.data ?? []);
+    }
+    if (settingsResult.data) {
+      setDailyLimit(Number(settingsResult.data.daily_limit) || DEFAULT_LIMIT);
+    }
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    loadData();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user.id]);
+
+  const today = toLocalDateString();
+  const weekStart = startOfWeekString();
+
+  const todayTotal = useMemo(
+    () =>
+      expenses
+        .filter((x) => x.expense_date === today)
+        .reduce((sum, x) => sum + Number(x.amount), 0),
+    [expenses, today],
+  );
+
+  const weekExpenses = useMemo(
+    () => expenses.filter((x) => x.expense_date >= weekStart && x.expense_date <= today),
+    [expenses, weekStart, today],
+  );
+  const weekTotal = weekExpenses.reduce((sum, x) => sum + Number(x.amount), 0);
+
+  const categoryTotals = useMemo(() => {
+    const totals = Object.fromEntries(CATEGORIES.map((c) => [c, 0]));
+    for (const x of weekExpenses) {
+      if (x.category in totals) totals[x.category] += Number(x.amount);
+    }
+    return totals;
+  }, [weekExpenses]);
+  const maxCategory = Math.max(...Object.values(categoryTotals), 1);
+
+  const grouped = useMemo(() => {
+    const groups = new Map();
+    for (const x of expenses) {
+      if (!groups.has(x.expense_date)) groups.set(x.expense_date, []);
+      groups.get(x.expense_date).push(x);
+    }
+    return [...groups.entries()];
+  }, [expenses]);
+
+  const remaining = dailyLimit - todayTotal;
+  const overLimit = remaining < 0;
+  const progress = Math.min((todayTotal / dailyLimit) * 100, 100);
+
+  async function handleDelete(expense) {
+    const ok = window.confirm(
+      `Delete this expense? ${formatRupees(expense.amount)} · ${expense.category}`,
+    );
+    if (!ok) return;
+    const { error: deleteError } = await supabase
+      .from('expenses')
+      .delete()
+      .eq('id', expense.id)
+      .eq('user_id', user.id);
+    if (deleteError) {
+      setError(`Could not delete: ${deleteError.message}`);
+      return;
+    }
+    setEditing(null);
+    loadData();
+  }
+
+  async function handleSaveLimit(newLimit) {
+    const { error: saveError } = await supabase
+      .from('user_settings')
+      .upsert({ user_id: user.id, daily_limit: newLimit }, { onConflict: 'user_id' })
+      .eq('user_id', user.id);
+    if (saveError) {
+      setError(`Could not save limit: ${saveError.message}`);
+      return;
+    }
+    setDailyLimit(newLimit);
+    setEditingLimit(false);
+  }
+
+  return (
+    <main className="shell">
+      <header className="topbar">
+        <h1>💸 Daily Expense Buddy</h1>
+        <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>
+          Sign out
+        </button>
+      </header>
+      <p className="muted small">Signed in as {user.email} · your expenses are private to you.</p>
+
+      {error && <p className="notice error">{error}</p>}
+
+      <section className="card hero">
+        <p className="muted">Spent today</p>
+        <p className="big">{formatRupees(todayTotal)}</p>
+        <div className="progress" aria-hidden="true">
+          <div
+            className={overLimit ? 'progress-bar over' : 'progress-bar'}
+            style={{ width: `${progress}%` }}
+          />
+        </div>
+        {overLimit ? (
+          <p className="over-text">
+            {formatRupees(Math.abs(remaining))} over your {formatRupees(dailyLimit)} limit today
+          </p>
+        ) : (
+          <p className="muted">
+            {formatRupees(remaining)} left of your {formatRupees(dailyLimit)} daily limit
+          </p>
+        )}
+        {editingLimit ? (
+          <LimitForm
+            initial={dailyLimit}
+            onCancel={() => setEditingLimit(false)}
+            onSave={handleSaveLimit}
+          />
+        ) : (
+          <button type="button" className="link" onClick={() => setEditingLimit(true)}>
+            Change daily limit
+          </button>
+        )}
+      </section>
+
+      <section className="card">
+        <div className="row-between">
+          <h2>This week</h2>
+          <strong>{formatRupees(weekTotal)}</strong>
+        </div>
+        {CATEGORIES.map((category) => (
+          <div className="category-row" key={category}>
+            <span className="category-name">
+              {CATEGORY_ICONS[category]} {category}
+            </span>
+            <div className="bar-track" aria-hidden="true">
+              <div
+                className="bar"
+                style={{ width: `${(categoryTotals[category] / maxCategory) * 100}%` }}
+              />
+            </div>
+            <span className="category-amount">{formatRupees(categoryTotals[category])}</span>
+          </div>
+        ))}
+      </section>
+
+      <button type="button" className="primary add-button" onClick={() => setEditing('new')}>
+        + Add expense
+      </button>
+
+      {editing && (
+        <ExpenseForm
+          user={user}
+          expense={editing === 'new' ? null : editing}
+          onCancel={() => setEditing(null)}
+          onSaved={() => {
+            setEditing(null);
+            loadData();
+          }}
+          onDelete={editing === 'new' ? null : () => handleDelete(editing)}
+        />
+      )}
+
+      <section>
+        <h2>Your expenses</h2>
+        {loading ? (
+          <p className="muted">Loading your expenses…</p>
+        ) : expenses.length === 0 ? (
+          <div className="card empty">
+            <p>🎀 No expenses yet.</p>
+            <p className="muted">Tap “+ Add expense” to add your first one — bus, food, anything small.</p>
+          </div>
+        ) : (
+          grouped.map(([date, items]) => (
+            <div key={date}>
+              <h3 className="day-label">
+                {friendlyDayLabel(date)}
+                <span className="muted">
+                  {' '}
+                  · {formatRupees(items.reduce((s, x) => s + Number(x.amount), 0))}
+                </span>
+              </h3>
+              <ul className="expense-list">
+                {items.map((expense) => (
+                  <li key={expense.id}>
+                    <button
+                      type="button"
+                      className="expense-item"
+                      onClick={() => setEditing(expense)}
+                      title="Tap to edit or delete"
+                    >
+                      <span className="expense-main">
+                        {CATEGORY_ICONS[expense.category] ?? '🧾'} {expense.category}
+                        {expense.note ? <span className="muted"> · {expense.note}</span> : null}
+                      </span>
+                      <strong>{formatRupees(expense.amount)}</strong>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))
+        )}
+      </section>
+    </main>
+  );
+}
+
+function LimitForm({ initial, onCancel, onSave }) {
+  const [value, setValue] = useState(String(initial));
+  const [error, setError] = useState('');
+
+  function handleSubmit(e) {
+    e.preventDefault();
+    const amount = Number(value);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setError('Please enter a limit bigger than ₹0.');
+      return;
+    }
+    onSave(amount);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="inline-form">
+      <label>
+        Daily limit (₹)
+        <input
+          type="number"
+          inputMode="decimal"
+          min="1"
+          step="any"
+          value={value}
+          onChange={(e) => setValue(e.target.value)}
+        />
+      </label>
+      {error && <p className="notice error">{error}</p>}
+      <div className="row">
+        <button type="submit" className="primary small-btn">Save limit</button>
+        <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+function ExpenseForm({ user, expense, onCancel, onSaved, onDelete }) {
+  const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
+  const [category, setCategory] = useState(expense?.category ?? 'Food');
+  const [note, setNote] = useState(expense?.note ?? '');
+  const [date, setDate] = useState(expense?.expense_date ?? toLocalDateString());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  async function handleSubmit(e) {
+    e.preventDefault();
+    const value = Number(amount);
+    if (!Number.isFinite(value) || value <= 0) {
+      setError('Please enter an amount bigger than ₹0.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    const payload = {
+      user_id: user.id,
+      amount: value,
+      category,
+      note: note.trim(),
+      expense_date: date,
+    };
+    const result = expense
+      ? await supabase
+          .from('expenses')
+          .update(payload)
+          .eq('id', expense.id)
+          .eq('user_id', user.id)
+      : await supabase.from('expenses').insert(payload);
+
+    setBusy(false);
+    if (result.error) {
+      setError(`Could not save: ${result.error.message}`);
+      return;
+    }
+    onSaved();
+  }
+
+  return (
+    <section className="card form-card">
+      <h2>{expense ? 'Edit expense' : 'Add expense'}</h2>
+      <form onSubmit={handleSubmit}>
+        <label>
+          Amount (₹)
+          <input
+            type="number"
+            inputMode="decimal"
+            min="0"
+            step="any"
+            required
+            value={amount}
+            onChange={(e) => setAmount(e.target.value)}
+            placeholder="e.g. 40"
+          />
+        </label>
+        <div className="quick-row">
+          {[10, 20, 50, 100].map((n) => (
+            <button
+              key={n}
+              type="button"
+              className="chip"
+              onClick={() => setAmount(String((Number(amount) || 0) + n))}
+            >
+              +₹{n}
+            </button>
+          ))}
+        </div>
+
+        <p className="field-label">Category</p>
+        <div className="chip-row">
+          {CATEGORIES.map((c) => (
+            <button
+              key={c}
+              type="button"
+              className={category === c ? 'chip selected' : 'chip'}
+              onClick={() => setCategory(c)}
+            >
+              {CATEGORY_ICONS[c]} {c}
+            </button>
+          ))}
+        </div>
+
+        <label>
+          Note (optional)
+          <input
+            type="text"
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            placeholder="e.g. bus to college"
+            maxLength={120}
+          />
+        </label>
+        <label>
+          Date
+          <input
+            type="date"
+            required
+            value={date}
+            onChange={(e) => setDate(e.target.value)}
+          />
+        </label>
+
+        {error && <p className="notice error">{error}</p>}
+
+        <div className="row">
+          <button type="submit" className="primary" disabled={busy}>
+            {busy ? 'Saving…' : expense ? 'Save changes' : 'Save expense'}
+          </button>
+          <button type="button" className="ghost" onClick={onCancel}>
+            Cancel
+          </button>
+        </div>
+        {onDelete && (
+          <button type="button" className="danger-link" onClick={onDelete}>
+            Delete this expense
+          </button>
+        )}
+      </form>
+    </section>
+  );
+}
