@@ -244,6 +244,8 @@ function HomeScreen({ user }) {
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null); // expense object or 'new' or null
   const [editingLimit, setEditingLimit] = useState(false);
+  const [goal, setGoal] = useState({ name: '', amount: 0, saved: 0 });
+  const [editingGoal, setEditingGoal] = useState(false);
 
   async function loadData() {
     setLoading(true);
@@ -271,6 +273,7 @@ function HomeScreen({ user }) {
     }
     if (settingsResult.data) {
       setDailyLimit(Number(settingsResult.data.daily_limit) || DEFAULT_LIMIT);
+      setGoal({ name: settingsResult.data.goal_name || '', amount: Number(settingsResult.data.goal_amount) || 0, saved: Number(settingsResult.data.goal_saved) || 0 });
     }
     setLoading(false);
   }
@@ -361,6 +364,12 @@ function HomeScreen({ user }) {
     }
     setEditing(null);
     loadData();
+  }
+
+  async function handleSaveGoal(newGoal) {
+    const { error: saveError } = await supabase.from('user_settings').upsert({ user_id: user.id, daily_limit: dailyLimit, goal_name: newGoal.name, goal_amount: newGoal.amount, goal_saved: newGoal.saved }, { onConflict: 'user_id' });
+    if (saveError) { setError(`Could not save goal: ${saveError.message}`); return; }
+    setGoal(newGoal); setEditingGoal(false);
   }
 
   async function handleSaveLimit(newLimit) {
@@ -467,6 +476,15 @@ function HomeScreen({ user }) {
       <section className="card">
         <h2>🧠 Spending insights</h2>
         {insights.length === 0 ? <p className="muted">Add a few expenses and I will spot your patterns here.</p> : insights.map((t) => <p key={t}>{t}</p>)}
+      </section>
+
+      <section className="card">
+        <div className="row-between"><h2>🎯 Savings goal</h2>{goal.amount > 0 && <strong>{formatRupees(goal.saved)} / {formatRupees(goal.amount)}</strong>}</div>
+        {goal.amount > 0 ? (<>
+          <p>{goal.name || 'My goal'} — {Math.min(100, Math.round((goal.saved / goal.amount) * 100))}% done{goal.saved >= goal.amount ? ' 🎉 Goal reached!' : ` · ${formatRupees(goal.amount - goal.saved)} to go`}</p>
+          <div className="progress" aria-hidden="true"><div className="progress-bar" style={{ width: `${Math.min(100, (goal.saved / goal.amount) * 100)}%` }} /></div>
+        </>) : <p className="muted">Set a goal — new phone, trip, anything — and track your saving.</p>}
+        {editingGoal ? <GoalForm initial={goal} onCancel={() => setEditingGoal(false)} onSave={handleSaveGoal} /> : <button type="button" className="link" onClick={() => setEditingGoal(true)}>{goal.amount > 0 ? 'Update goal / add saving' : 'Set my goal'}</button>}
       </section>
 
       <button type="button" className="primary add-button" onClick={() => setEditing('new')}>
@@ -708,5 +726,21 @@ function ExpenseForm({ user, expense, onCancel, onSaved, onDelete }) {
         )}
       </form>
     </section>
+  );
+}
+
+
+function GoalForm({ initial, onCancel, onSave }) {
+  const [name, setName] = useState(initial.name || '');
+  const [amount, setAmount] = useState(initial.amount ? String(initial.amount) : '');
+  const [saved, setSaved] = useState(initial.saved ? String(initial.saved) : '');
+  function handleSubmit(e) { e.preventDefault(); onSave({ name: name.trim(), amount: Number(amount) || 0, saved: Number(saved) || 0 }); }
+  return (
+    <form onSubmit={handleSubmit} className="inline-form">
+      <label>Goal name<input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. New phone" maxLength={60} /></label>
+      <label>Goal amount (₹)<input type="number" inputMode="decimal" min="1" step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 15000" /></label>
+      <label>Saved so far (₹)<input type="number" inputMode="decimal" min="0" step="any" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="e.g. 2000" /></label>
+      <div className="row"><button type="submit" className="primary small-btn">Save goal</button><button type="button" className="ghost" onClick={onCancel}>Cancel</button></div>
+    </form>
   );
 }
