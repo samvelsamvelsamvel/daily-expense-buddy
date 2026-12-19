@@ -302,9 +302,9 @@ function HomeScreen({ user }) {
   const monthPrefix = today.slice(0, 7);
   const lastMonthDate = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
   const lastMonthPrefix = toLocalDateString(lastMonthDate).slice(0, 7);
-  const monthExpenses = expenses.filter((x) => x.expense_date.startsWith(monthPrefix));
+  const monthExpenses = expenses.filter((x) => String(x.expense_date||'').startsWith(monthPrefix));
   const monthTotal = monthExpenses.reduce((sum, x) => sum + Number(x.amount), 0);
-  const lastMonthTotal = expenses.filter((x) => x.expense_date.startsWith(lastMonthPrefix)).reduce((sum, x) => sum + Number(x.amount), 0);
+  const lastMonthTotal = expenses.filter((x) => String(x.expense_date||'').startsWith(lastMonthPrefix)).reduce((sum, x) => sum + Number(x.amount), 0);
   const monthCategoryTotals = Object.fromEntries(CATEGORIES.map((c) => [c, 0]));
   for (const x of monthExpenses) if (x.category in monthCategoryTotals) monthCategoryTotals[x.category] += Number(x.amount);
   const maxMonthCategory = Math.max(...Object.values(monthCategoryTotals), 1);
