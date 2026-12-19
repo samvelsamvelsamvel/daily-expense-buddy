@@ -296,6 +296,21 @@ function HomeScreen({ user }) {
   }, [weekExpenses]);
   const maxCategory = Math.max(...Object.values(categoryTotals), 1);
 
+  const monthPrefix = today.slice(0, 7);
+  const lastMonthDate = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
+  const lastMonthPrefix = toLocalDateString(lastMonthDate).slice(0, 7);
+  const monthExpenses = expenses.filter((x) => x.expense_date.startsWith(monthPrefix));
+  const monthTotal = monthExpenses.reduce((sum, x) => sum + Number(x.amount), 0);
+  const lastMonthTotal = expenses.filter((x) => x.expense_date.startsWith(lastMonthPrefix)).reduce((sum, x) => sum + Number(x.amount), 0);
+  const monthCategoryTotals = Object.fromEntries(CATEGORIES.map((c) => [c, 0]));
+  for (const x of monthExpenses) if (x.category in monthCategoryTotals) monthCategoryTotals[x.category] += Number(x.amount);
+  const maxMonthCategory = Math.max(...Object.values(monthCategoryTotals), 1);
+  const topCategory = CATEGORIES.reduce((a, b) => (monthCategoryTotals[b] > monthCategoryTotals[a] ? b : a), CATEGORIES[0]);
+  const dayOfMonth = Number(today.slice(8, 10));
+  const avgPerDay = dayOfMonth ? monthTotal / dayOfMonth : 0;
+  const monthName = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const monthChange = lastMonthTotal > 0 ? ((monthTotal - lastMonthTotal) / lastMonthTotal) * 100 : null;
+
   const grouped = useMemo(() => {
     const groups = new Map();
     for (const x of expenses) {
@@ -401,6 +416,19 @@ function HomeScreen({ user }) {
               />
             </div>
             <span className="category-amount">{formatRupees(categoryTotals[category])}</span>
+          </div>
+        ))}
+      </section>
+
+      <section className="card">
+        <div className="row-between"><h2>📊 {monthName}</h2><strong>{formatRupees(monthTotal)}</strong></div>
+        <p className="muted">Average {formatRupees(avgPerDay)}/day{monthTotal > 0 ? ` · Top: ${CATEGORY_ICONS[topCategory]} ${topCategory} ${formatRupees(monthCategoryTotals[topCategory])}` : ''}</p>
+        {monthChange !== null && <p className="muted">{monthChange >= 0 ? '▲' : '▼'} {Math.abs(monthChange).toFixed(0)}% vs last month ({formatRupees(lastMonthTotal)})</p>}
+        {CATEGORIES.map((category) => (
+          <div className="category-row" key={category}>
+            <span className="category-name">{CATEGORY_ICONS[category]} {category}</span>
+            <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${(monthCategoryTotals[category] / maxMonthCategory) * 100}%` }} /></div>
+            <span className="category-amount">{formatRupees(monthCategoryTotals[category])}</span>
           </div>
         ))}
       </section>
