@@ -36,6 +36,38 @@ function friendlyDayLabel(dateString) {
   return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
+function InstallButton() {
+  const [prompt, setPrompt] = useState(null);
+  const [installed, setInstalled] = useState(
+    () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true,
+  );
+  useEffect(() => {
+    const onPrompt = (e) => { e.preventDefault(); setPrompt(e); };
+    const onInstalled = () => { setInstalled(true); setPrompt(null); };
+    window.addEventListener('beforeinstallprompt', onPrompt);
+    window.addEventListener('appinstalled', onInstalled);
+    return () => {
+      window.removeEventListener('beforeinstallprompt', onPrompt);
+      window.removeEventListener('appinstalled', onInstalled);
+    };
+  }, []);
+  if (installed) return null;
+  if (!prompt) {
+    const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (!isIos) return null;
+    return <p className="muted small">📲 Install: tap Share, then “Add to Home Screen”.</p>;
+  }
+  return (
+    <button
+      type="button"
+      className="ghost"
+      onClick={async () => { prompt.prompt(); await prompt.userChoice; setPrompt(null); }}
+    >
+      📲 Install app
+    </button>
+  );
+}
+
 export default function App() {
   if (!isSupabaseConfigured) return <SetupScreen />;
   return <ExpenseBuddy />;
@@ -141,6 +173,7 @@ function AuthScreen() {
         <p className="muted">
           Track your small daily expenses. Your data is private — only you can see it.
         </p>
+        <InstallButton />
 
         <div className="tabs" role="tablist">
           <button
@@ -316,6 +349,7 @@ function HomeScreen({ user }) {
         </button>
       </header>
       <p className="muted small">Signed in as {user.email} · your expenses are private to you.</p>
+      <InstallButton />
 
       {error && <p className="notice error">{error}</p>}
 
