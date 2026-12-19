@@ -567,11 +567,6 @@ function LimitForm({ initial, onCancel, onSave }) {
         />
       </label>
       {error && <p className="notice error">{error}</p>}
-      {monthTotal >= dailyLimit * 30 ? (
-        <p className="notice error">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
-      ) : monthTotal >= dailyLimit * 30 * 0.8 ? (
-        <p className="notice">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
-      ) : null}
       <div className="row">
         <button type="submit" className="primary small-btn">Save limit</button>
         <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
@@ -685,11 +680,6 @@ function ExpenseForm({ user, expense, onCancel, onSaved, onDelete }) {
         </label>
 
         {error && <p className="notice error">{error}</p>}
-      {monthTotal >= dailyLimit * 30 ? (
-        <p className="notice error">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
-      ) : monthTotal >= dailyLimit * 30 * 0.8 ? (
-        <p className="notice">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
-      ) : null}
 
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>
