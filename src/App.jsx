@@ -321,6 +321,17 @@ function HomeScreen({ user }) {
   const monthName = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
   const monthChange = lastMonthTotal > 0 ? ((monthTotal - lastMonthTotal) / lastMonthTotal) * 100 : null;
 
+  const insights = [];
+  if (monthTotal > 0) {
+    insights.push(`Your biggest spending is ${CATEGORY_ICONS[topCategory]} ${topCategory} — ${Math.round((monthCategoryTotals[topCategory] / monthTotal) * 100)}% of this month.`);
+    const biggest = [...monthExpenses].sort((a, b) => Number(b.amount) - Number(a.amount))[0];
+    if (biggest) insights.push(`Biggest single expense: ${formatRupees(biggest.amount)} on ${biggest.category}${biggest.note ? ` (${biggest.note})` : ''}.`);
+    const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
+    insights.push(`At this speed, month-end spending may reach about ${formatRupees(avgPerDay * daysInMonth)}.`);
+    if (avgPerDay < dailyLimit) insights.push(`Good control buddy 🎀 You are saving about ${formatRupees((dailyLimit - avgPerDay) * daysInMonth)} vs your daily limit this month.`);
+    else insights.push(`Spending is above your daily limit on average — small cuts in ${topCategory} will help most.`);
+  }
+
   const grouped = useMemo(() => {
     const groups = new Map();
     for (const x of expenses) {
@@ -451,6 +462,11 @@ function HomeScreen({ user }) {
             <span className="category-amount">{formatRupees(monthCategoryTotals[category])}</span>
           </div>
         ))}
+      </section>
+
+      <section className="card">
+        <h2>🧠 Spending insights</h2>
+        {insights.length === 0 ? <p className="muted">Add a few expenses and I will spot your patterns here.</p> : insights.map((t) => <p key={t}>{t}</p>)}
       </section>
 
       <button type="button" className="primary add-button" onClick={() => setEditing('new')}>
