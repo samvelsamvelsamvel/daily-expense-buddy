@@ -218,6 +218,16 @@ function AuthScreen() {
           </label>
           {message && <p className="notice success">{message}</p>}
           {error && <p className="notice error">{error}</p>}
+      {todayTotal >= dailyLimit ? (
+        <p className="notice error">🔔 Budget alert: you crossed today&apos;s {formatRupees(dailyLimit)} limit.</p>
+      ) : todayTotal >= dailyLimit * 0.8 ? (
+        <p className="notice">🔔 Careful buddy: {Math.round((todayTotal / dailyLimit) * 100)}% of today&apos;s limit used, only {formatRupees(dailyLimit - todayTotal)} left.</p>
+      ) : null}
+      {monthTotal >= dailyLimit * 30 ? (
+        <p className="notice error">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
+      ) : monthTotal >= dailyLimit * 30 * 0.8 ? (
+        <p className="notice">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
+      ) : null}
           <button type="submit" className="primary" disabled={busy}>
             {busy ? 'Please wait…' : mode === 'signup' ? 'Create my account' : 'Sign in'}
           </button>
@@ -367,6 +377,16 @@ function HomeScreen({ user }) {
       <InstallButton />
 
       {error && <p className="notice error">{error}</p>}
+      {todayTotal >= dailyLimit ? (
+        <p className="notice error">🔔 Budget alert: you crossed today&apos;s {formatRupees(dailyLimit)} limit.</p>
+      ) : todayTotal >= dailyLimit * 0.8 ? (
+        <p className="notice">🔔 Careful buddy: {Math.round((todayTotal / dailyLimit) * 100)}% of today&apos;s limit used, only {formatRupees(dailyLimit - todayTotal)} left.</p>
+      ) : null}
+      {monthTotal >= dailyLimit * 30 ? (
+        <p className="notice error">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
+      ) : monthTotal >= dailyLimit * 30 * 0.8 ? (
+        <p className="notice">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
+      ) : null}
 
       <section className="card hero">
         <p className="muted">Spent today</p>
@@ -523,6 +543,16 @@ function LimitForm({ initial, onCancel, onSave }) {
         />
       </label>
       {error && <p className="notice error">{error}</p>}
+      {todayTotal >= dailyLimit ? (
+        <p className="notice error">🔔 Budget alert: you crossed today&apos;s {formatRupees(dailyLimit)} limit.</p>
+      ) : todayTotal >= dailyLimit * 0.8 ? (
+        <p className="notice">🔔 Careful buddy: {Math.round((todayTotal / dailyLimit) * 100)}% of today&apos;s limit used, only {formatRupees(dailyLimit - todayTotal)} left.</p>
+      ) : null}
+      {monthTotal >= dailyLimit * 30 ? (
+        <p className="notice error">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
+      ) : monthTotal >= dailyLimit * 30 * 0.8 ? (
+        <p className="notice">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
+      ) : null}
       <div className="row">
         <button type="submit" className="primary small-btn">Save limit</button>
         <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
@@ -636,6 +666,16 @@ function ExpenseForm({ user, expense, onCancel, onSaved, onDelete }) {
         </label>
 
         {error && <p className="notice error">{error}</p>}
+      {todayTotal >= dailyLimit ? (
+        <p className="notice error">🔔 Budget alert: you crossed today&apos;s {formatRupees(dailyLimit)} limit.</p>
+      ) : todayTotal >= dailyLimit * 0.8 ? (
+        <p className="notice">🔔 Careful buddy: {Math.round((todayTotal / dailyLimit) * 100)}% of today&apos;s limit used, only {formatRupees(dailyLimit - todayTotal)} left.</p>
+      ) : null}
+      {monthTotal >= dailyLimit * 30 ? (
+        <p className="notice error">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
+      ) : monthTotal >= dailyLimit * 30 * 0.8 ? (
+        <p className="notice">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
+      ) : null}
 
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>
