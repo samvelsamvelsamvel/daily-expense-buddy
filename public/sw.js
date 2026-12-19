@@ -1,4 +1,4 @@
-const CACHE = 'expense-buddy-v2';
+const CACHE = 'expense-buddy-v3';
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(['/', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png'])).then(() => self.skipWaiting()));
 });
