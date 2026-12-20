@@ -148,3 +148,38 @@ grant select, insert, update, delete on public.user_settings to authenticated;
 --   alter table public.expenses drop constraint if exists expenses_category_check;
 --   alter table public.expenses add constraint expenses_category_check
 --     check (char_length(trim(category)) between 1 and 30);
+
+-- ---------- Savings goal columns (existing projects) ----------
+alter table public.user_settings
+  add column if not exists goal_name text default '',
+  add column if not exists goal_amount numeric default 0,
+  add column if not exists goal_saved numeric default 0;
+
+-- ---------- Account deletion ----------
+-- The browser (anon key) cannot delete an auth.users row directly.
+-- This SECURITY DEFINER function lets a signed-in user delete ONLY
+-- their own account: it uses auth.uid() (never a parameter), deletes
+-- their expenses + settings, then deletes their auth user.
+-- Run this once in the Supabase SQL Editor to enable full in-app
+-- account deletion. Safe to run again.
+create or replace function public.delete_my_account()
+returns void
+language plpgsql
+security definer
+set search_path = public, auth
+as $$
+declare
+  uid uuid := auth.uid();
+begin
+  if uid is null then
+    raise exception 'not authenticated';
+  end if;
+  delete from public.expenses where user_id = uid;
+  delete from public.user_settings where user_id = uid;
+  delete from auth.users where id = uid;
+end;
+$$;
+
+revoke all on function public.delete_my_account() from public;
+revoke all on function public.delete_my_account() from anon;
+grant execute on function public.delete_my_account() to authenticated;

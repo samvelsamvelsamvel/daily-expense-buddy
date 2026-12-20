@@ -1,6 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabaseClient.js';
-import { LANGUAGES, LANGUAGE_STORAGE_KEY, detectLanguage, localeForLang, makeT } from './i18n.js';
+import { LANGUAGES, LANGUAGE_CODES, LANGUAGE_STORAGE_KEY, detectLanguage, localeForLang, makeT } from './i18n.js';
+import {
+  readQueue, writeQueue, readCache, writeCache, clearUserLocal, cacheKey,
+  isNetworkError, downloadTextFile, buildBackup, expensesToCsv,
+  parseBackup, expenseSignature, MAX_BACKUP_BYTES,
+} from './dataTools.js';
 
 const DEFAULT_CATEGORIES = ['Food', 'Bus', 'Recharge', 'Fun', 'Other'];
 const CATEGORY_ICONS = { Food: '🍛', Bus: '🚌', Recharge: '📱', Fun: '🎉', Other: '🧾' };
@@ -248,6 +253,7 @@ const MANUAL_STEPS = [
   { icon: '🎯', title: 'Daily limit', text: 'Tap “Change daily limit” and set your limit, for example ₹300. The app warns you near the limit.', demo: 'Spent ₹240 of ₹300  ⚠️ almost there' },
   { icon: '📊', title: 'See your spending', text: 'Check today, this week, monthly analytics, daily report (Thursday ₹100, Friday ₹300…) and spending insights on the home screen.', demo: 'This week ₹850  •  Top: 🍛 Food' },
   { icon: '🐷', title: 'Savings goal', text: 'Set a goal name and amount, then update how much you saved. Watch the bar grow.', demo: 'New phone ₹5,000  •  Saved ₹1,200 🐷' },
+  { icon: '💾', title: 'Backup & offline', text: 'In “Your data” you can download a backup file and restore it later. If internet goes, new expenses save on your phone and sync automatically when internet returns.', demo: 'No internet 📴 → saved → sync ✅' },
   { icon: '📲', title: 'Install on phone', text: 'In Safari tap Share → “Add to Home Screen”. On Android tap “Install app”.', demo: 'Share ⬆️ → Add to Home Screen 📲' },
 ];
 
@@ -517,9 +523,61 @@ function safeAuthError(err, mode, t) {
   return mode === 'signup' ? t('errSignup') : t('errSignin');
 }
 
+// Animated connection banner: pulsing wifi-off while offline, then a
+// twinkling "back online" success state that auto-hides.
+function ConnectionBanner({ online, justReconnected, queuedCount = 0, syncing = false, t }) {
+  if (!online) {
+    return (
+      <div className="connection-banner offline" role="status" aria-live="polite">
+        <span className="connection-icon" aria-hidden="true">📴</span>
+        <span>
+          <strong>{t('offlineTitle')}</strong> — {t('offlineMsg')}
+          {queuedCount > 0 ? <> {t('offlineQueued', { n: queuedCount })}</> : null}
+        </span>
+        <span className="connection-pulse" aria-hidden="true" />
+      </div>
+    );
+  }
+  if (justReconnected || syncing) {
+    return (
+      <div className="connection-banner online" role="status" aria-live="polite">
+        <span className="connection-icon online-icon" aria-hidden="true">✅</span>
+        <span>
+          <strong>{t('backOnline')}</strong> — {syncing ? t('syncing') : t('backOnlineMsg')}
+          <span className="connection-twinkle" aria-hidden="true"> ✦ ✦</span>
+        </span>
+      </div>
+    );
+  }
+  return null;
+}
+
 function ExpenseBuddy({ lang, setLang, t }) {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
+  const [online, setOnline] = useState(() => navigator.onLine);
+  const [justReconnected, setJustReconnected] = useState(false);
+  const [reconnectTick, setReconnectTick] = useState(0);
+  const [goodbyeKey, setGoodbyeKey] = useState('');
+
+  useEffect(() => {
+    let timer;
+    const goOffline = () => { setOnline(false); setJustReconnected(false); };
+    const goOnline = () => {
+      setOnline(true);
+      setJustReconnected(true);
+      setReconnectTick((n) => n + 1);
+      clearTimeout(timer);
+      timer = setTimeout(() => setJustReconnected(false), 4000);
+    };
+    window.addEventListener('offline', goOffline);
+    window.addEventListener('online', goOnline);
+    return () => {
+      window.removeEventListener('offline', goOffline);
+      window.removeEventListener('online', goOnline);
+      clearTimeout(timer);
+    };
+  }, []);
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
@@ -543,11 +601,24 @@ function ExpenseBuddy({ lang, setLang, t }) {
     );
   }
 
-  if (!user) return <AuthScreen lang={lang} setLang={setLang} t={t} />;
-  return <HomeScreen user={user} lang={lang} setLang={setLang} t={t} />;
+  if (!user) {
+    return (
+      <>
+        <ConnectionBanner online={online} justReconnected={justReconnected} t={t} />
+        <AuthScreen lang={lang} setLang={setLang} t={t} goodbyeKey={goodbyeKey} />
+      </>
+    );
+  }
+  return (
+    <HomeScreen
+      user={user} lang={lang} setLang={setLang} t={t}
+      online={online} justReconnected={justReconnected} reconnectTick={reconnectTick}
+      onAccountDeleted={(key) => { setGoodbyeKey(key); setUser(null); }}
+    />
+  );
 }
 
-function AuthScreen({ lang, setLang, t }) {
+function AuthScreen({ lang, setLang, t, goodbyeKey = '' }) {
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -691,6 +762,7 @@ function AuthScreen({ lang, setLang, t }) {
       </section>
 
       <section className="auth-sheet auth">
+        {goodbyeKey && <p className="notice success alert-slide" role="status">{t(goodbyeKey)}</p>}
         <div className="auth-lang-row">
           <label htmlFor="auth-language-select">🌐 {t('language')}</label>
           <select
@@ -835,14 +907,21 @@ function AuthWaves() {
   );
 }
 
-function HomeScreen({ user, lang, setLang, t }) {
-  const [expenses, setExpenses] = useState([]);
-  const [dailyLimit, setDailyLimit] = useState(DEFAULT_LIMIT);
-  const [loading, setLoading] = useState(true);
+function HomeScreen({ user, lang, setLang, t, online = true, justReconnected = false, reconnectTick = 0, onAccountDeleted }) {
+  // Start from this device's cached copy so the app still shows data
+  // when it opens with no internet; fresh data replaces it on load.
+  const [cached] = useState(() => readCache(user.id));
+  const [expenses, setExpenses] = useState(() => cached?.expenses ?? []);
+  const [dailyLimit, setDailyLimit] = useState(() => Number(cached?.dailyLimit) || DEFAULT_LIMIT);
+  const [loading, setLoading] = useState(!cached);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [queued, setQueued] = useState(() => readQueue(user.id));
+  const [syncing, setSyncing] = useState(false);
+  const syncingRef = useRef(false);
   const [editing, setEditing] = useState(null); // expense object or 'new' or null
   const [editingLimit, setEditingLimit] = useState(false);
-  const [goal, setGoal] = useState({ name: '', amount: 0, saved: 0 });
+  const [goal, setGoal] = useState(() => cached?.goal ?? { name: '', amount: 0, saved: 0 });
   const [editingGoal, setEditingGoal] = useState(false);
   const [expandedDay, setExpandedDay] = useState(null);
   const [reportOpen, setReportOpen] = useState(true);
@@ -854,6 +933,21 @@ function HomeScreen({ user, lang, setLang, t }) {
     try { window.localStorage.setItem(CURRENCY_STORAGE_KEY, currency); } catch { /* ignore */ }
   }, [currency]);
   const seenExpensesRef = useRef(null);
+
+  // Server expenses + offline-queued expenses (deduped by id, so a
+  // queued item disappears from the queue view once it has synced).
+  const allExpenses = useMemo(() => {
+    const serverIds = new Set(expenses.map((x) => x.id));
+    const pending = queued.filter((q) => !serverIds.has(q.id)).map((q) => ({ ...q, queued: true }));
+    return [...pending, ...expenses].sort((a, b) => (
+      a.expense_date === b.expense_date ? 0 : a.expense_date < b.expense_date ? 1 : -1
+    ));
+  }, [expenses, queued]);
+
+  function updateQueue(next) {
+    setQueued(next);
+    writeQueue(user.id, next);
+  }
 
   // Highlight an expense that was just added or edited (not on first load).
   useEffect(() => {
@@ -874,60 +968,125 @@ function HomeScreen({ user, lang, setLang, t }) {
     return () => clearTimeout(t);
   }, [expenses, loading]);
 
-  async function loadData() {
-    setLoading(true);
+  async function loadData({ silent = false } = {}) {
+    if (!silent) setLoading(true);
     setError('');
     // Every query is scoped to the signed-in user. Row Level Security
     // in the database enforces the same rule on the server side.
-    const [expensesResult, settingsResult] = await Promise.all([
-      supabase
-        .from('expenses')
-        .select('*')
-        .eq('user_id', user.id)
-        .order('expense_date', { ascending: false })
-        .order('created_at', { ascending: false }),
-      supabase
-        .from('user_settings')
-        .select('*')
-        .eq('user_id', user.id)
-        .maybeSingle(),
-    ]);
+    let expensesResult;
+    let settingsResult;
+    try {
+      [expensesResult, settingsResult] = await Promise.all([
+        supabase
+          .from('expenses')
+          .select('*')
+          .eq('user_id', user.id)
+          .order('expense_date', { ascending: false })
+          .order('created_at', { ascending: false }),
+        supabase
+          .from('user_settings')
+          .select('*')
+          .eq('user_id', user.id)
+          .maybeSingle(),
+      ]);
+    } catch (err) {
+      // Offline / network failure: keep showing cached data, the
+      // connection banner explains what is happening.
+      if (!isNetworkError(err)) setError(t('errNetwork'));
+      setLoading(false);
+      return;
+    }
 
     if (expensesResult.error) {
-      setError(`Could not load expenses: ${expensesResult.error.message}`);
-    } else {
-      setExpenses(expensesResult.data ?? []);
+      if (!isNetworkError(expensesResult.error)) {
+        setError(`Could not load expenses: ${expensesResult.error.message}`);
+      }
+      setLoading(false);
+      return;
     }
+    const freshExpenses = expensesResult.data ?? [];
+    setExpenses(freshExpenses);
+    let freshLimit = dailyLimit;
+    let freshGoal = goal;
     if (settingsResult.data) {
-      setDailyLimit(Number(settingsResult.data.daily_limit) || DEFAULT_LIMIT);
-      setGoal({ name: settingsResult.data.goal_name || '', amount: Number(settingsResult.data.goal_amount) || 0, saved: Number(settingsResult.data.goal_saved) || 0 });
+      freshLimit = Number(settingsResult.data.daily_limit) || DEFAULT_LIMIT;
+      freshGoal = { name: settingsResult.data.goal_name || '', amount: Number(settingsResult.data.goal_amount) || 0, saved: Number(settingsResult.data.goal_saved) || 0 };
+      setDailyLimit(freshLimit);
+      setGoal(freshGoal);
     }
+    writeCache(user.id, { expenses: freshExpenses, dailyLimit: freshLimit, goal: freshGoal });
     setLoading(false);
+  }
+
+  // Push offline-queued expenses to Supabase. Each carries a
+  // client-generated UUID as its row id, so if a response was lost
+  // after a successful insert, the retry hits the primary key
+  // (23505) and is treated as already synced — never a duplicate.
+  async function syncQueue() {
+    if (syncingRef.current || !navigator.onLine) return;
+    const pending = readQueue(user.id);
+    if (pending.length === 0) return;
+    syncingRef.current = true;
+    setSyncing(true);
+    let remaining = [...pending];
+    for (const item of pending) {
+      const { error: insertError } = await supabase.from('expenses').insert({
+        id: item.id,
+        user_id: user.id,
+        amount: item.amount,
+        category: item.category,
+        note: item.note || '',
+        expense_date: item.expense_date,
+      });
+      if (!insertError || insertError.code === '23505') {
+        remaining = remaining.filter((q) => q.id !== item.id);
+        updateQueue(remaining);
+      } else if (isNetworkError(insertError)) {
+        break; // still offline: keep the rest queued
+      } else {
+        break; // unexpected error: keep queued, do not lose data
+      }
+    }
+    syncingRef.current = false;
+    setSyncing(false);
+    if (remaining.length < pending.length) await loadData({ silent: true });
   }
 
   useEffect(() => {
     loadData();
+    syncQueue();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user.id]);
+
+  // Recovery: when internet returns, sync the offline queue first,
+  // then refresh everything from Supabase.
+  useEffect(() => {
+    if (reconnectTick === 0) return;
+    (async () => {
+      await syncQueue();
+      await loadData({ silent: true });
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [reconnectTick]);
 
   const today = toLocalDateString();
   const weekStart = startOfWeekString();
 
   const todayTotal = useMemo(
     () =>
-      expenses
+      allExpenses
         .filter((x) => x.expense_date === today)
         .reduce((sum, x) => sum + Number(x.amount), 0),
-    [expenses, today],
+    [allExpenses, today],
   );
 
   const weekExpenses = useMemo(
-    () => expenses.filter((x) => x.expense_date >= weekStart && x.expense_date <= today),
-    [expenses, weekStart, today],
+    () => allExpenses.filter((x) => x.expense_date >= weekStart && x.expense_date <= today),
+    [allExpenses, weekStart, today],
   );
   const weekTotal = weekExpenses.reduce((sum, x) => sum + Number(x.amount), 0);
 
-  const categories = useMemo(() => deriveCategories(expenses), [expenses]);
+  const categories = useMemo(() => deriveCategories(allExpenses), [allExpenses]);
 
   const categoryTotals = useMemo(() => {
     const totals = Object.fromEntries(categories.map((c) => [c, 0]));
@@ -941,9 +1100,9 @@ function HomeScreen({ user, lang, setLang, t }) {
   const monthPrefix = today.slice(0, 7);
   const lastMonthDate = new Date(new Date().getFullYear(), new Date().getMonth() - 1, 1);
   const lastMonthPrefix = toLocalDateString(lastMonthDate).slice(0, 7);
-  const monthExpenses = expenses.filter((x) => String(x.expense_date||'').startsWith(monthPrefix));
+  const monthExpenses = allExpenses.filter((x) => String(x.expense_date||'').startsWith(monthPrefix));
   const monthTotal = monthExpenses.reduce((sum, x) => sum + Number(x.amount), 0);
-  const lastMonthTotal = expenses.filter((x) => String(x.expense_date||'').startsWith(lastMonthPrefix)).reduce((sum, x) => sum + Number(x.amount), 0);
+  const lastMonthTotal = allExpenses.filter((x) => String(x.expense_date||'').startsWith(lastMonthPrefix)).reduce((sum, x) => sum + Number(x.amount), 0);
   const monthCategoryTotals = Object.fromEntries(categories.map((c) => [c, 0]));
   for (const x of monthExpenses) monthCategoryTotals[x.category] = (monthCategoryTotals[x.category] || 0) + Number(x.amount);
   const maxMonthCategory = Math.max(...Object.values(monthCategoryTotals), 1);
@@ -966,12 +1125,12 @@ function HomeScreen({ user, lang, setLang, t }) {
 
   const grouped = useMemo(() => {
     const groups = new Map();
-    for (const x of expenses) {
+    for (const x of allExpenses) {
       if (!groups.has(x.expense_date)) groups.set(x.expense_date, []);
       groups.get(x.expense_date).push(x);
     }
     return [...groups.entries()];
-  }, [expenses]);
+  }, [allExpenses]);
 
   // Daily report: last 7 days, today first. Tap a day to see its expenses.
   const dailyReports = useMemo(() => {
@@ -995,6 +1154,7 @@ function HomeScreen({ user, lang, setLang, t }) {
   const progress = Math.min((todayTotal / dailyLimit) * 100, 100);
 
   async function handleDelete(expense) {
+    if (!online) { setError(t('offlineRetry')); return; }
     const ok = window.confirm(
       t('deleteConfirm', { amount: fmt(expense.amount), cat: categoryLabel(expense.category, t) }),
     );
@@ -1013,12 +1173,14 @@ function HomeScreen({ user, lang, setLang, t }) {
   }
 
   async function handleSaveGoal(newGoal) {
+    if (!online) { setError(t('offlineRetry')); return; }
     const { error: saveError } = await supabase.from('user_settings').upsert({ user_id: user.id, daily_limit: dailyLimit, goal_name: newGoal.name, goal_amount: newGoal.amount, goal_saved: newGoal.saved }, { onConflict: 'user_id' });
     if (saveError) { setError(`Could not save goal: ${saveError.message}`); return; }
     setGoal(newGoal); setEditingGoal(false);
   }
 
   async function handleSaveLimit(newLimit) {
+    if (!online) { setError(t('offlineRetry')); return; }
     const { error: saveError } = await supabase
       .from('user_settings')
       .upsert({ user_id: user.id, daily_limit: newLimit }, { onConflict: 'user_id' })
@@ -1035,7 +1197,12 @@ function HomeScreen({ user, lang, setLang, t }) {
     <main className="shell home-enter">
       <header key="topbar" className="topbar home-rise" style={{ animationDelay: '0s' }}>
         <h1>💸 Daily Expense Buddy</h1>
-        <button type="button" className="ghost" onClick={() => supabase.auth.signOut({ scope: 'global' })}>
+        <button type="button" className="ghost" onClick={() => {
+          // Clear cached data on sign-out (shared-device privacy);
+          // the offline queue stays so unsynced expenses are not lost.
+          try { window.localStorage.removeItem(cacheKey(user.id)); } catch { /* ignore */ }
+          supabase.auth.signOut({ scope: 'global' });
+        }}>
           {t('signOut')}
         </button>
       </header>
@@ -1069,6 +1236,11 @@ function HomeScreen({ user, lang, setLang, t }) {
       </div>
       <InstallButton key="install" t={t} />
 
+      <ConnectionBanner
+        online={online} justReconnected={justReconnected}
+        queuedCount={queued.length} syncing={syncing} t={t}
+      />
+      {notice && <p key="notice" className="notice success alert-slide" role="status">{notice}</p>}
       {error && <p key="error" className="notice error alert-slide">{error}</p>}
       {todayTotal >= dailyLimit ? (
         <p key="budget-alert" className="notice error alert-slide">{t('budgetCrossed', { limit: fmt(dailyLimit) })}</p>
@@ -1081,6 +1253,7 @@ function HomeScreen({ user, lang, setLang, t }) {
         <p key="monthly-alert" className="notice alert-slide">{t('monthlyPct', { pct: Math.round((monthTotal / (dailyLimit * 30)) * 100) })}</p>
       ) : null}
 
+      <div className="home-grid">
       <section key="hero" className="card hero home-rise spent-today-always spent-today-max">
         <span className="spent-today-flow" aria-hidden="true" />
         <span className="spent-today-wave spent-today-wave-a" aria-hidden="true" />
@@ -1222,6 +1395,8 @@ function HomeScreen({ user, lang, setLang, t }) {
         {editingGoal ? <GoalForm currency={currency} t={t} initial={goal} onCancel={() => setEditingGoal(false)} onSave={handleSaveGoal} /> : <button type="button" className="link" onClick={() => setEditingGoal(true)}>{goal.amount > 0 ? t('updateGoal') : t('setGoal')}</button>}
       </section>
 
+      </div>
+
       <button key="add" type="button" className="primary add-button home-rise" style={{ animationDelay: '0.56s' }} onClick={() => setEditing('new')}>
         + {t('addExpense')}
       </button>
@@ -1229,6 +1404,12 @@ function HomeScreen({ user, lang, setLang, t }) {
       {editing && (
         <ExpenseForm key="expense-form"
           currency={currency} t={t}
+          online={online}
+          onQueue={(item) => {
+            updateQueue([...readQueue(user.id), item]);
+            setEditing(null);
+            setNotice(t('offlineSaveQueued'));
+          }}
           user={user}
           categories={categories}
           expense={editing === 'new' ? null : editing}
@@ -1241,11 +1422,11 @@ function HomeScreen({ user, lang, setLang, t }) {
         />
       )}
 
-      <section key="expenses" className="home-rise" style={{ animationDelay: '0.62s' }}>
+      <section key="expenses" className="home-rise home-expenses" style={{ animationDelay: '0.62s' }}>
         <h2>{t('yourExpenses')}</h2>
-        {loading ? (
+        {loading && allExpenses.length === 0 ? (
           <p className="muted">{t('loadingExpenses')}</p>
-        ) : expenses.length === 0 ? (
+        ) : allExpenses.length === 0 ? (
           <div className="card empty">
             <p>{t('noExpensesYet')}</p>
             <p className="muted">{t('noExpensesHint')}</p>
@@ -1266,12 +1447,13 @@ function HomeScreen({ user, lang, setLang, t }) {
                     <button
                       type="button"
                       className={freshIds.has(expense.id) ? 'expense-item fresh' : 'expense-item'}
-                      onClick={() => setEditing(expense)}
+                      onClick={() => (expense.queued ? setNotice(t('queuedBadge')) : setEditing(expense))}
                       title="Tap to edit or delete"
                     >
                       <span className="expense-main">
                         {categoryIcon(expense.category)} {categoryLabel(expense.category, t)}
                         {expense.note ? <span className="muted"> · {expense.note}</span> : null}
+                        {expense.queued ? <span className="queued-badge">⏳ {t('queuedBadge')}</span> : null}
                       </span>
                       <strong>{fmt(expense.amount)}</strong>
                     </button>
@@ -1282,7 +1464,320 @@ function HomeScreen({ user, lang, setLang, t }) {
           ))
         )}
       </section>
+
+      <YourData
+        user={user} t={t} online={online}
+        expenses={allExpenses}
+        dailyLimit={dailyLimit} goal={goal}
+        currency={currency} lang={lang}
+        setLang={setLang} setCurrency={setCurrency}
+        onRestored={() => { updateQueue(readQueue(user.id)); loadData({ silent: true }); }}
+        onAccountDeleted={onAccountDeleted}
+      />
     </main>
+  );
+}
+
+// ---- Your data: backup download, restore, account deletion ----
+function YourData({ user, t, online, expenses, dailyLimit, goal, currency, lang, setLang, setCurrency, onRestored, onAccountDeleted }) {
+  const [message, setMessage] = useState('');
+  const [error, setError] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [restoreSettings, setRestoreSettings] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [deleteText, setDeleteText] = useState('');
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleting, setDeleting] = useState(false);
+  const fileRef = useRef(null);
+
+  const providers = user.identities?.map((i) => i.provider)
+    ?? user.app_metadata?.providers
+    ?? [user.app_metadata?.provider].filter(Boolean);
+  // Password re-entry only for email-only accounts; Google users are
+  // not locked out of deletion (they have no app password).
+  const needsPassword = providers.includes('email') && !providers.includes('google');
+
+  function downloadBackup() {
+    const backup = buildBackup({ expenses, dailyLimit, goal, currency, language: lang });
+    downloadTextFile(
+      `daily-expense-buddy-backup-${toLocalDateString()}.json`,
+      JSON.stringify(backup, null, 2),
+    );
+    setError('');
+    setMessage(t('backupDone'));
+  }
+
+  function downloadCsv() {
+    downloadTextFile(
+      `daily-expense-buddy-expenses-${toLocalDateString()}.csv`,
+      expensesToCsv(expenses),
+      'text/csv',
+    );
+    setError('');
+    setMessage(t('backupDone'));
+  }
+
+  async function onFileChosen(e) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setMessage('');
+    setError('');
+    setPreview(null);
+    if (file.size > MAX_BACKUP_BYTES) { setError(t('restoreTooBig')); return; }
+    try {
+      const parsed = parseBackup(await file.text());
+      setPreview(parsed);
+    } catch (err) {
+      setError(err.message === 'tooBig' ? t('restoreTooBig') : t('restoreInvalid'));
+    }
+  }
+
+  async function insertRestored(rows) {
+    for (let i = 0; i < rows.length; i += 500) {
+      const batch = rows.slice(i, i + 500).map((x) => ({ ...x, user_id: user.id }));
+      const { error: insertError } = await supabase.from('expenses').insert(batch);
+      if (insertError) throw insertError;
+    }
+  }
+
+  async function doRestore(mode) {
+    if (!preview || busy) return;
+    if (!online) { setError(t('offlineRetry')); return; }
+    if (mode === 'replace' && !window.confirm(t('restoreConfirmReplace'))) return;
+    setBusy(true);
+    setError('');
+    setMessage('');
+    try {
+      let rows = preview.expenses;
+      let skipped = 0;
+      if (mode === 'merge') {
+        // Skip exact duplicates (same date+amount+category+note),
+        // counting repeats so two identical real expenses both survive.
+        const existing = new Map();
+        for (const x of expenses) {
+          const sig = expenseSignature(x);
+          existing.set(sig, (existing.get(sig) || 0) + 1);
+        }
+        rows = [];
+        for (const x of preview.expenses) {
+          const sig = expenseSignature(x);
+          if ((existing.get(sig) || 0) > 0) {
+            existing.set(sig, existing.get(sig) - 1);
+            skipped += 1;
+          } else {
+            rows.push(x);
+          }
+        }
+        await insertRestored(rows);
+      } else {
+        // Replace safely: insert the restored rows FIRST, then delete
+        // the old server rows, so a failed insert never loses data.
+        const { data: oldRows, error: oldError } = await supabase
+          .from('expenses').select('id').eq('user_id', user.id);
+        if (oldError) throw oldError;
+        await insertRestored(rows);
+        const oldIds = (oldRows ?? []).map((r) => r.id);
+        for (let i = 0; i < oldIds.length; i += 200) {
+          const { error: delError } = await supabase
+            .from('expenses').delete().eq('user_id', user.id)
+            .in('id', oldIds.slice(i, i + 200));
+          if (delError) throw delError;
+        }
+        writeQueue(user.id, []);
+      }
+      if (restoreSettings && preview.settings.dailyLimit) {
+        const { error: settingsError } = await supabase.from('user_settings').upsert({
+          user_id: user.id,
+          daily_limit: preview.settings.dailyLimit,
+          goal_name: preview.settings.goal.name,
+          goal_amount: preview.settings.goal.amount,
+          goal_saved: preview.settings.goal.saved,
+        }, { onConflict: 'user_id' });
+        if (settingsError) throw settingsError;
+      }
+      if (preview.preferences.currency && CURRENCY_CODES.has(preview.preferences.currency)) {
+        setCurrency(preview.preferences.currency);
+      }
+      if (preview.preferences.language && LANGUAGE_CODES.has(preview.preferences.language)) {
+        setLang(preview.preferences.language);
+      }
+      setPreview(null);
+      setMessage(
+        t('restoreDone', { n: rows.length })
+        + (skipped > 0 ? ` ${t('restoreSkipped', { n: skipped })}` : ''),
+      );
+      onRestored();
+    } catch (err) {
+      setError(isNetworkError(err) ? t('offlineRetry') : t('restoreInvalid'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function doDeleteAccount() {
+    if (deleting || deleteText !== 'DELETE') return;
+    if (!online) { setError(t('offlineRetry')); return; }
+    setDeleting(true);
+    setError('');
+    try {
+      if (needsPassword) {
+        const { error: authError } = await supabase.auth.signInWithPassword({
+          email: user.email,
+          password: deletePassword,
+        });
+        if (authError) {
+          setError(t('deleteWrongPassword'));
+          setDeleting(false);
+          return;
+        }
+      }
+      // Full deletion via SECURITY DEFINER RPC (deletes data + the
+      // auth user). Until the owner runs the one-time SQL, the RPC
+      // does not exist: fall back to deleting all data rows from the
+      // client and signing out, with an honest message.
+      const { error: rpcError } = await supabase.rpc('delete_my_account');
+      let fullDelete = !rpcError;
+      if (rpcError) {
+        const { error: expError } = await supabase
+          .from('expenses').delete().eq('user_id', user.id);
+        const { error: setError2 } = expError
+          ? { error: expError }
+          : await supabase.from('user_settings').delete().eq('user_id', user.id);
+        if (expError || setError2) throw expError || setError2;
+        fullDelete = false;
+      }
+      clearUserLocal(user.id);
+      try {
+        window.localStorage.removeItem(CURRENCY_STORAGE_KEY);
+        window.localStorage.removeItem(LANGUAGE_STORAGE_KEY);
+      } catch { /* ignore */ }
+      try { await supabase.auth.signOut({ scope: 'global' }); } catch { /* session may already be gone */ }
+      onAccountDeleted(fullDelete ? 'deleteDone' : 'deleteDataOnly');
+    } catch (err) {
+      setError(t('deleteFailed'));
+      setDeleting(false);
+    }
+  }
+
+  return (
+    <section className="card home-rise your-data" style={{ animationDelay: '0.68s' }}>
+      <h2>💾 {t('yourData')}</h2>
+      <p className="muted">{t('yourDataHint')}</p>
+      {message && <p className="notice success alert-slide" role="status">{message}</p>}
+      {error && <p className="notice error alert-slide" role="alert">{error}</p>}
+      <div className="data-actions">
+        <button type="button" className="ghost data-btn" onClick={downloadBackup}>
+          ⬇️ {t('downloadBackup')}
+        </button>
+        <button type="button" className="ghost data-btn" onClick={downloadCsv}>
+          ⬇️ {t('downloadCsv')}
+        </button>
+        <button
+          type="button" className="ghost data-btn"
+          onClick={() => fileRef.current?.click()}
+          disabled={busy}
+        >
+          ⬆️ {t('restoreBackup')}
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          accept="application/json,.json"
+          className="visually-hidden"
+          aria-label={t('restoreBackup')}
+          onChange={onFileChosen}
+        />
+      </div>
+      <p className="muted small">{t('restoreHint')}</p>
+
+      {preview && (
+        <div className="restore-preview">
+          <p><strong>{t('restorePreview', { n: preview.expenses.length, from: preview.from, to: preview.to })}</strong></p>
+          <label className="restore-settings-check">
+            <input
+              type="checkbox"
+              checked={restoreSettings}
+              onChange={(e) => setRestoreSettings(e.target.checked)}
+            />
+            {t('restoreSettings')}
+          </label>
+          <div className="data-actions">
+            <button type="button" className="primary small-btn" disabled={busy} onClick={() => doRestore('merge')}>
+              {busy ? t('restoreWorking') : t('restoreMerge')}
+            </button>
+            <button type="button" className="ghost data-btn danger-outline" disabled={busy} onClick={() => doRestore('replace')}>
+              {t('restoreReplace')}
+            </button>
+            <button type="button" className="ghost data-btn" disabled={busy} onClick={() => setPreview(null)}>
+              {t('cancel')}
+            </button>
+          </div>
+        </div>
+      )}
+
+      <div className="danger-zone">
+        <button
+          type="button" className="danger-link"
+          onClick={() => { setDeleteOpen(true); setDeleteText(''); setDeletePassword(''); setError(''); }}
+        >
+          🗑️ {t('deleteAccount')}
+        </button>
+      </div>
+
+      {deleteOpen && (
+        <div
+          className="manual-overlay delete-overlay"
+          role="dialog" aria-modal="true" aria-label={t('deleteAccountTitle')}
+          onClick={() => !deleting && setDeleteOpen(false)}
+        >
+          <div className="delete-panel" onClick={(e) => e.stopPropagation()}>
+            <h2>⚠️ {t('deleteAccountTitle')}</h2>
+            <p>{t('deleteAccountMsg')}</p>
+            <button type="button" className="ghost data-btn" onClick={downloadBackup}>
+              ⬇️ {t('deleteBackupFirst')}
+            </button>
+            {needsPassword && (
+              <label>
+                {t('deletePassword')}
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={deletePassword}
+                  onChange={(e) => setDeletePassword(e.target.value)}
+                />
+              </label>
+            )}
+            <label>
+              {t('typeDelete')}
+              <input
+                type="text"
+                autoCapitalize="characters"
+                autoComplete="off"
+                spellCheck="false"
+                placeholder="DELETE"
+                value={deleteText}
+                onChange={(e) => setDeleteText(e.target.value)}
+              />
+            </label>
+            {error && <p className="notice error" role="alert">{error}</p>}
+            <div className="data-actions">
+              <button
+                type="button" className="danger-btn"
+                disabled={deleting || deleteText !== 'DELETE' || (needsPassword && !deletePassword)}
+                onClick={doDeleteAccount}
+              >
+                {deleting ? t('deleting') : t('deleteForever')}
+              </button>
+              <button type="button" className="ghost data-btn" disabled={deleting} onClick={() => setDeleteOpen(false)}>
+                {t('cancel')}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 
@@ -1322,7 +1817,7 @@ function LimitForm({ currency = 'INR', t, initial, onCancel, onSave }) {
   );
 }
 
-function ExpenseForm({ currency = 'INR', t, user, expense, categories = DEFAULT_CATEGORIES, onCancel, onSaved, onDelete }) {
+function ExpenseForm({ currency = 'INR', t, online = true, onQueue, user, expense, categories = DEFAULT_CATEGORIES, onCancel, onSaved, onDelete }) {
   const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
   const [category, setCategory] = useState(expense?.category ?? 'Food');
   const [customCategory, setCustomCategory] = useState('');
@@ -1346,6 +1841,24 @@ function ExpenseForm({ currency = 'INR', t, user, expense, categories = DEFAULT_
       finalCategory =
         categories.find((c) => c.toLowerCase() === typed.toLowerCase()) ?? typed;
     }
+    // New expense while offline: save it in the on-device queue; it
+    // syncs automatically when internet returns. Editing needs a
+    // connection so changes are never silently lost.
+    if (!expense && !online && onQueue) {
+      onQueue({
+        id: crypto.randomUUID(),
+        user_id: user.id,
+        amount: value,
+        category: finalCategory,
+        note: note.trim(),
+        expense_date: date,
+      });
+      return;
+    }
+    if (expense && !online) {
+      setError(t('offlineRetry'));
+      return;
+    }
     setBusy(true);
     setError('');
     const payload = {
@@ -1355,15 +1868,23 @@ function ExpenseForm({ currency = 'INR', t, user, expense, categories = DEFAULT_
       note: note.trim(),
       expense_date: date,
     };
+    // Client-generated UUID for new rows: if the response is lost and
+    // the expense is queued for sync, the retry reuses the same id and
+    // cannot create a duplicate.
+    const newId = expense ? null : crypto.randomUUID();
     const result = expense
       ? await supabase
           .from('expenses')
           .update(payload)
           .eq('id', expense.id)
           .eq('user_id', user.id)
-      : await supabase.from('expenses').insert(payload);
+      : await supabase.from('expenses').insert({ id: newId, ...payload });
 
     setBusy(false);
+    if (result.error && !expense && onQueue && isNetworkError(result.error)) {
+      onQueue({ id: newId, ...payload });
+      return;
+    }
     if (result.error) {
       const msg = result.error.message || '';
       setError(
