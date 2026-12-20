@@ -100,7 +100,7 @@ const MANUAL_STEPS = [
   { icon: '➕', title: 'Add an expense', text: 'Tap “+ Add expense”, type the amount, pick a category like Food or Bus, then tap Save.', demo: '₹50  🍛 Food  →  Save ✅' },
   { icon: '✨', title: 'New category', text: 'Pick “Other” and type a new name like Shopping. It is added to your category list automatically.', demo: 'Other → Shopping ✨ → added to list ✅' },
   { icon: '🎯', title: 'Daily limit', text: 'Tap “Change daily limit” and set your limit, for example ₹300. The app warns you near the limit.', demo: 'Spent ₹240 of ₹300  ⚠️ almost there' },
-  { icon: '📊', title: 'See your spending', text: 'Check today, this week, monthly analytics and spending insights on the home screen.', demo: 'This week ₹850  •  Top: 🍛 Food' },
+  { icon: '📊', title: 'See your spending', text: 'Check today, this week, monthly analytics, daily report (Thursday ₹100, Friday ₹300…) and spending insights on the home screen.', demo: 'This week ₹850  •  Top: 🍛 Food' },
   { icon: '🐷', title: 'Savings goal', text: 'Set a goal name and amount, then update how much you saved. Watch the bar grow.', demo: 'New phone ₹5,000  •  Saved ₹1,200 🐷' },
   { icon: '📲', title: 'Install on phone', text: 'In Safari tap Share → “Add to Home Screen”. On Android tap “Install app”.', demo: 'Share ⬆️ → Add to Home Screen 📲' },
 ];
@@ -364,6 +364,7 @@ function HomeScreen({ user }) {
   const [editingLimit, setEditingLimit] = useState(false);
   const [goal, setGoal] = useState({ name: '', amount: 0, saved: 0 });
   const [editingGoal, setEditingGoal] = useState(false);
+  const [expandedDay, setExpandedDay] = useState(null);
 
   async function loadData() {
     setLoading(true);
@@ -463,6 +464,24 @@ function HomeScreen({ user }) {
     }
     return [...groups.entries()];
   }, [expenses]);
+
+  // Daily report: every day the user has expenses, recent first.
+  const dailyReports = useMemo(() => grouped
+    .filter(([date]) => /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')))
+    .map(([date, items]) => {
+      const total = items.reduce((sum, x) => sum + Number(x.amount), 0);
+      const byCategory = {};
+      for (const x of items) byCategory[x.category] = (byCategory[x.category] || 0) + Number(x.amount);
+      const breakdown = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
+      const d = new Date(`${date}T00:00:00`);
+      return {
+        date, items, total, breakdown,
+        weekday: d.toLocaleDateString('en-IN', { weekday: 'long' }),
+        dateLabel: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+      };
+    })
+    .sort((a, b) => b.date.localeCompare(a.date)), [grouped]);
+  const maxDayTotal = Math.max(...dailyReports.map((r) => r.total), 1);
 
   const remaining = dailyLimit - todayTotal;
   const overLimit = remaining < 0;
@@ -591,6 +610,41 @@ function HomeScreen({ user }) {
             <span className="category-amount">{formatRupees(monthCategoryTotals[category] || 0)}</span>
           </div>
         ))}
+      </section>
+
+      <section className="card">
+        <div className="row-between"><h2>📅 Daily report</h2><strong>{dailyReports.length} {dailyReports.length === 1 ? 'day' : 'days'}</strong></div>
+        <p className="muted small">All your days, recent first. Tap a day to see category details.</p>
+        {loading ? <p className="muted">Loading…</p> : dailyReports.length === 0 ? (
+          <p className="muted">No expenses yet — your daily report will appear here.</p>
+        ) : dailyReports.map((report) => {
+          const open = expandedDay === report.date;
+          return (
+            <div className="daily-report" key={report.date}>
+              <button type="button" className="daily-report-head" aria-expanded={open}
+                onClick={() => setExpandedDay(open ? null : report.date)}>
+                <span className="daily-report-day">
+                  <strong>{report.date === today ? 'Today' : report.weekday}</strong>
+                  <span className="muted small"> {report.dateLabel} · {report.items.length} {report.items.length === 1 ? 'expense' : 'expenses'}</span>
+                </span>
+                <strong className={report.total > dailyLimit ? 'over-text' : ''}>{formatRupees(report.total)} {open ? '▾' : '▸'}</strong>
+              </button>
+              <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${(report.total / maxDayTotal) * 100}%` }} /></div>
+              {open && (
+                <div className="daily-report-detail">
+                  {report.breakdown.map(([category, amount]) => (
+                    <div className="row-between daily-report-line" key={category}>
+                      <span>{categoryIcon(category)} {category}</span><span>{formatRupees(amount)}</span>
+                    </div>
+                  ))}
+                  <p className="muted small">{report.total > dailyLimit
+                    ? `${formatRupees(report.total - dailyLimit)} over your ${formatRupees(dailyLimit)} daily limit`
+                    : `${formatRupees(dailyLimit - report.total)} under your ${formatRupees(dailyLimit)} daily limit`}</p>
+                </div>
+              )}
+            </div>
+          );
+        })}
       </section>
 
       <section className="card">
