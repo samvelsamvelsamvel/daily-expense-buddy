@@ -555,3 +555,204 @@ body:has(.auth-shell) .manual-btn {
   }
   .auth-waves { transition: none; }
 }
+
+/* --- Home animations v3: rich but smooth inside the app --- */
+/* Transform/opacity only; entrance uses fill backwards so hover/press
+   transforms still work after the animation finishes. */
+@keyframes home-card-in {
+  from { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes alert-slide-in {
+  from { opacity: 0; transform: translate3d(0, -12px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes bar-grow {
+  from { transform: scaleX(0); }
+  to { transform: scaleX(1); }
+}
+@keyframes bar-shimmer {
+  from { transform: translate3d(-120%, 0, 0); }
+  to { transform: translate3d(320%, 0, 0); }
+}
+@keyframes expense-in {
+  from { opacity: 0; transform: translate3d(0, 16px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fresh-glow {
+  0% { box-shadow: 0 0 0 0 rgba(109, 75, 216, 0.55); border-color: var(--accent); }
+  100% { box-shadow: 0 0 0 14px rgba(109, 75, 216, 0); }
+}
+@keyframes sheet-up {
+  from { opacity: 0; transform: translate3d(0, 34px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes field-slide-in {
+  from { opacity: 0; transform: translate3d(0, -8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes manual-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes blob-drift {
+  from { transform: translate3d(-18px, -10px, 0) scale(1); }
+  to { transform: translate3d(18px, 14px, 0) scale(1.08); }
+}
+
+/* Soft living background behind home (readability first) */
+.shell.home-enter {
+  position: relative; isolation: isolate;
+  animation: none;
+}
+.shell.home-enter::before {
+  content: ''; position: fixed; inset: 0; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(420px 300px at 8% -4%, rgba(138, 99, 232, 0.20), rgba(138, 99, 232, 0) 70%),
+    radial-gradient(460px 340px at 102% 22%, rgba(242, 143, 208, 0.16), rgba(242, 143, 208, 0) 70%),
+    radial-gradient(520px 380px at 50% 108%, rgba(53, 182, 242, 0.14), rgba(53, 182, 242, 0) 70%),
+    linear-gradient(180deg, #f3efff 0%, #f6f3ff 40%, #fdf4fb 100%);
+  animation: blob-drift 14s ease-in-out infinite alternate;
+}
+
+/* Staggered entrance (mount only; stable keys prevent replays) */
+.home-rise { animation: home-card-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.home-enter > .card { animation: none; }
+.home-enter > .card.home-rise { animation: home-card-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.alert-slide { animation: alert-slide-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animated-amount { font-variant-numeric: tabular-nums; }
+
+/* Hero today card: purple gradient accent, strong contrast */
+.card.hero {
+  background: linear-gradient(150deg, #2c1a68 0%, #5638b8 55%, #8a63e8 115%);
+  border-color: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  box-shadow: 0 18px 38px rgba(60, 40, 140, 0.32);
+  overflow: hidden; position: relative;
+}
+.card.hero::after {
+  content: ''; position: absolute; pointer-events: none;
+  width: 260px; height: 260px; border-radius: 50%;
+  right: -90px; top: -130px;
+  background: radial-gradient(circle, rgba(242, 143, 208, 0.4), rgba(242, 143, 208, 0) 70%);
+}
+.card.hero .muted { color: rgba(255, 255, 255, 0.82); }
+.card.hero .big { letter-spacing: -0.02em; text-shadow: 0 6px 22px rgba(10, 6, 40, 0.35); }
+.card.hero .progress { background: rgba(255, 255, 255, 0.22); }
+.card.hero .progress-bar {
+  background: linear-gradient(90deg, #7ee0ff, #c9a7ff, #ffb3e2);
+}
+.card.hero .progress-bar.over { background: linear-gradient(90deg, #ff8a80, #ff5252); }
+.card.hero .over-text { color: #ffd9d4; }
+.card.hero .link { color: #fff; text-decoration: underline; text-underline-offset: 3px; }
+.card.hero .ghost { color: #fff; border-color: rgba(255, 255, 255, 0.45); }
+.card.hero input { color: var(--text); }
+.card.hero .notice.error { background: rgba(255, 255, 255, 0.92); }
+
+/* Bars: grow on mount, glide on change, gentle shimmer */
+.progress-bar, .bar {
+  position: relative; overflow: hidden;
+  transform-origin: left center;
+  animation: bar-grow 0.85s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  transition: width 0.75s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.bar { background: linear-gradient(90deg, #6d4bd8, #9b6bff); }
+.progress-bar { background: linear-gradient(90deg, #6d4bd8, #9b6bff); }
+.progress-bar::after, .bar::after {
+  content: ''; position: absolute; top: 0; bottom: 0; width: 34%;
+  background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,0.45), rgba(255,255,255,0));
+  animation: bar-shimmer 2.6s ease-in-out 0.9s infinite;
+  pointer-events: none;
+}
+.category-row {
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 55ms + 120ms);
+}
+.insight-line {
+  animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 70ms + 150ms);
+}
+
+/* Collapsible daily report + day detail */
+.collapsible {
+  display: grid; grid-template-rows: 0fr;
+  transition: grid-template-rows 0.48s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.collapsible.open { grid-template-rows: 1fr; }
+.collapsible-inner { overflow: hidden; min-height: 0; }
+.collapsible .daily-report-detail { animation: rise-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.chevron {
+  display: inline-block; transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1);
+}
+.chevron.open { transform: rotate(90deg); }
+.daily-report-toggle { transition: transform 0.15s ease, box-shadow 0.2s ease, background-color 0.2s ease; }
+.daily-report-toggle:active { transform: scale(0.985); }
+.daily-report-head { transition: transform 0.15s ease; }
+.daily-report-head:active { transform: scale(0.99); }
+
+/* Forms slide up like a sheet; chips pop */
+.sheet-form { animation: sheet-up 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.form-card { box-shadow: 0 20px 44px rgba(60, 40, 120, 0.18); border-radius: 22px; }
+.custom-cat-field { animation: field-slide-in 0.4s cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.chip {
+  transition: background-color 0.22s ease, color 0.22s ease, border-color 0.22s ease,
+    transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.22s ease;
+}
+.chip:active { transform: scale(0.94); }
+.chip.selected {
+  transform: scale(1.04);
+  box-shadow: 0 8px 18px rgba(109, 75, 216, 0.35);
+}
+.sheet-form input { transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease; }
+.sheet-form input:focus {
+  outline: none; border-color: var(--accent);
+  box-shadow: 0 0 0 4px rgba(109, 75, 216, 0.16);
+  transform: translate3d(0, -1px, 0);
+}
+
+/* Expense items stagger in; fresh one glows */
+.expense-li {
+  animation: expense-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+  animation-delay: calc(var(--i, 0) * 50ms);
+}
+.expense-item {
+  transition: transform 0.16s ease, box-shadow 0.2s ease, border-color 0.2s ease;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.expense-item:active { transform: scale(0.98); }
+.expense-item.fresh {
+  border-color: var(--accent);
+  background: linear-gradient(120deg, #f3edff, #fff);
+  animation: fresh-glow 1.3s ease-out 2;
+}
+
+/* Buttons + cards */
+.add-button {
+  background: linear-gradient(150deg, #6d4bd8, #8a63e8);
+  border-radius: 16px; min-height: 56px;
+  box-shadow: 0 14px 30px rgba(109, 75, 216, 0.38);
+}
+.add-button:active { transform: scale(0.975); }
+.home-enter .card { transition: box-shadow 0.25s ease, transform 0.25s ease; }
+@media (hover: hover) and (pointer: fine) {
+  .home-enter .card:hover {
+    transform: translate3d(0, -3px, 0);
+    box-shadow: 0 16px 34px rgba(60, 40, 120, 0.14);
+  }
+  .expense-item:hover { box-shadow: 0 10px 24px rgba(60, 40, 120, 0.12); transform: translate3d(0, -1px, 0); }
+}
+
+/* Manual modal fade (panel pop already inline) */
+.manual-overlay { animation: manual-fade-in 0.3s ease backwards; }
+
+@media (prefers-reduced-motion: reduce) {
+  .home-rise, .alert-slide, .category-row, .insight-line, .expense-li,
+  .sheet-form, .custom-cat-field, .manual-overlay,
+  .progress-bar, .bar, .shell.home-enter::before {
+    animation: none !important;
+  }
+  .progress-bar::after, .bar::after { animation: none !important; display: none; }
+  .collapsible, .chevron { transition: none; }
+  .expense-item.fresh { animation: none !important; }
+}
+.collapsible { visibility: hidden; transition: grid-template-rows 0.48s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s linear 0.48s; }
+.collapsible.open { visibility: visible; transition: grid-template-rows 0.48s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s; }
+.card.hero > * { position: relative; z-index: 1; }
+@media (prefers-reduced-motion: reduce) { .collapsible { transition: none; } }

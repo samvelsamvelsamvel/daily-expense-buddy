@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabaseClient.js';
 
 const DEFAULT_CATEGORIES = ['Food', 'Bus', 'Recharge', 'Fun', 'Other'];
@@ -51,6 +51,37 @@ function startOfWeekString() {
 function formatRupees(value) {
   const n = Number(value) || 0;
   return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+}
+
+// Smoothly counts between rupee values (today/week/month totals, remaining).
+// Instant when the user prefers reduced motion.
+function AnimatedRupees({ value }) {
+  const target = Number(value) || 0;
+  const [display, setDisplay] = useState(0);
+  const fromRef = useRef(0);
+  useEffect(() => {
+    const from = fromRef.current;
+    if (from === target) { setDisplay(target); return undefined; }
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      fromRef.current = target;
+      setDisplay(target);
+      return undefined;
+    }
+    let raf;
+    const start = performance.now();
+    const duration = 750;
+    const tick = (now) => {
+      const t = Math.min((now - start) / duration, 1);
+      const eased = 1 - Math.pow(1 - t, 3);
+      const current = from + (target - from) * eased;
+      fromRef.current = current;
+      setDisplay(current);
+      if (t < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [target]);
+  return <span className="animated-amount">{formatRupees(display)}</span>;
 }
 
 function friendlyDayLabel(dateString) {
@@ -136,11 +167,13 @@ function UserManual() {
       </div>
       {open && (
         <div
+          className="manual-overlay"
           role="dialog" aria-modal="true" aria-label="User manual"
           onClick={() => setOpen(false)}
           style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(24,16,48,0.62)', overflowY: 'auto', padding: '18px 12px 40px' }}
         >
           <div
+            className="manual-panel"
             onClick={(e) => e.stopPropagation()}
             style={{ maxWidth: 520, margin: '0 auto', background: '#fff', borderRadius: 20, padding: 20, animation: 'manualPop .35s ease' }}
           >
@@ -459,6 +492,27 @@ function HomeScreen({ user }) {
   const [editingGoal, setEditingGoal] = useState(false);
   const [expandedDay, setExpandedDay] = useState(null);
   const [reportOpen, setReportOpen] = useState(true);
+  const [freshIds, setFreshIds] = useState(() => new Set());
+  const seenExpensesRef = useRef(null);
+
+  // Highlight an expense that was just added or edited (not on first load).
+  useEffect(() => {
+    if (loading) return;
+    const snapshot = new Map(expenses.map((x) => [x.id, `${x.amount}|${x.category}|${x.note || ''}|${x.expense_date}`]));
+    if (seenExpensesRef.current === null) {
+      seenExpensesRef.current = snapshot;
+      return;
+    }
+    const fresh = new Set();
+    for (const [id, sig] of snapshot) {
+      if (seenExpensesRef.current.get(id) !== sig) fresh.add(id);
+    }
+    seenExpensesRef.current = snapshot;
+    if (fresh.size === 0) return undefined;
+    setFreshIds(fresh);
+    const t = setTimeout(() => setFreshIds(new Set()), 2600);
+    return () => clearTimeout(t);
+  }, [expenses, loading]);
 
   async function loadData() {
     setLoading(true);
@@ -619,30 +673,30 @@ function HomeScreen({ user }) {
 
   return (
     <main className="shell home-enter">
-      <header className="topbar">
+      <header key="topbar" className="topbar home-rise" style={{ animationDelay: '0s' }}>
         <h1>💸 Daily Expense Buddy</h1>
         <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>
           Sign out
         </button>
       </header>
-      <p className="muted small">Signed in as {user.email} · your expenses are private to you.</p>
-      <InstallButton />
+      <p key="signedin" className="muted small home-rise" style={{ animationDelay: '0.05s' }}>Signed in as {user.email} · your expenses are private to you.</p>
+      <InstallButton key="install" />
 
-      {error && <p className="notice error">{error}</p>}
+      {error && <p key="error" className="notice error alert-slide">{error}</p>}
       {todayTotal >= dailyLimit ? (
-        <p className="notice error">🔔 Budget alert: you crossed today&apos;s {formatRupees(dailyLimit)} limit.</p>
+        <p key="budget-alert" className="notice error alert-slide">🔔 Budget alert: you crossed today&apos;s {formatRupees(dailyLimit)} limit.</p>
       ) : todayTotal >= dailyLimit * 0.8 ? (
-        <p className="notice">🔔 Careful buddy: {Math.round((todayTotal / dailyLimit) * 100)}% of today&apos;s limit used, only {formatRupees(dailyLimit - todayTotal)} left.</p>
+        <p key="budget-alert" className="notice alert-slide">🔔 Careful buddy: {Math.round((todayTotal / dailyLimit) * 100)}% of today&apos;s limit used, only {formatRupees(dailyLimit - todayTotal)} left.</p>
       ) : null}
       {monthTotal >= dailyLimit * 30 ? (
-        <p className="notice error">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
+        <p key="monthly-alert" className="notice error alert-slide">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
       ) : monthTotal >= dailyLimit * 30 * 0.8 ? (
-        <p className="notice">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
+        <p key="monthly-alert" className="notice alert-slide">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
       ) : null}
 
-      <section className="card hero">
+      <section key="hero" className="card hero home-rise" style={{ animationDelay: '0.1s' }}>
         <p className="muted">Spent today</p>
-        <p className="big">{formatRupees(todayTotal)}</p>
+        <p className="big"><AnimatedRupees value={todayTotal} /></p>
         <div className="progress" aria-hidden="true">
           <div
             className={overLimit ? 'progress-bar over' : 'progress-bar'}
@@ -651,11 +705,11 @@ function HomeScreen({ user }) {
         </div>
         {overLimit ? (
           <p className="over-text">
-            {formatRupees(Math.abs(remaining))} over your {formatRupees(dailyLimit)} limit today
+            <AnimatedRupees value={Math.abs(remaining)} /> over your {formatRupees(dailyLimit)} limit today
           </p>
         ) : (
           <p className="muted">
-            {formatRupees(remaining)} left of your {formatRupees(dailyLimit)} daily limit
+            <AnimatedRupees value={remaining} /> left of your {formatRupees(dailyLimit)} daily limit
           </p>
         )}
         {editingLimit ? (
@@ -671,13 +725,13 @@ function HomeScreen({ user }) {
         )}
       </section>
 
-      <section className="card">
+      <section key="week" className="card home-rise" style={{ animationDelay: '0.18s' }}>
         <div className="row-between">
           <h2>This week</h2>
-          <strong>{formatRupees(weekTotal)}</strong>
+          <strong><AnimatedRupees value={weekTotal} /></strong>
         </div>
-        {categories.map((category) => (
-          <div className="category-row" key={category}>
+        {categories.map((category, idx) => (
+          <div className="category-row" key={category} style={{ '--i': Math.min(idx, 8) }}>
             <span className="category-name">
               {categoryIcon(category)} {category}
             </span>
@@ -692,12 +746,12 @@ function HomeScreen({ user }) {
         ))}
       </section>
 
-      <section className="card">
-        <div className="row-between"><h2>📊 {monthName}</h2><strong>{formatRupees(monthTotal)}</strong></div>
+      <section key="month" className="card home-rise" style={{ animationDelay: '0.26s' }}>
+        <div className="row-between"><h2>📊 {monthName}</h2><strong><AnimatedRupees value={monthTotal} /></strong></div>
         <p className="muted">Average {formatRupees(avgPerDay)}/day{monthTotal > 0 ? ` · Top: ${categoryIcon(topCategory)} ${topCategory} ${formatRupees(monthCategoryTotals[topCategory])}` : ''}</p>
         {monthChange !== null && <p className="muted">{monthChange >= 0 ? '▲' : '▼'} {Math.abs(monthChange).toFixed(0)}% vs last month ({formatRupees(lastMonthTotal)})</p>}
-        {categories.map((category) => (
-          <div className="category-row" key={category}>
+        {categories.map((category, idx) => (
+          <div className="category-row" key={category} style={{ '--i': Math.min(idx, 8) }}>
             <span className="category-name">{categoryIcon(category)} {category}</span>
             <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${((monthCategoryTotals[category] || 0) / maxMonthCategory) * 100}%` }} /></div>
             <span className="category-amount">{formatRupees(monthCategoryTotals[category] || 0)}</span>
@@ -705,13 +759,14 @@ function HomeScreen({ user }) {
         ))}
       </section>
 
-      <section className="card">
+      <section key="report" className="card home-rise" style={{ animationDelay: '0.34s' }}>
         <button type="button" className="daily-report-toggle" aria-expanded={reportOpen}
           onClick={() => setReportOpen(!reportOpen)}>
           <span>📅 Daily report</span>
-          <span>{reportOpen ? 'Close ▾' : 'Open ▸'}</span>
+          <span>{reportOpen ? 'Close' : 'Open'} <span className={reportOpen ? 'chevron open' : 'chevron'} aria-hidden="true">▸</span></span>
         </button>
-        {reportOpen && (<>
+        <div className={reportOpen ? 'collapsible open' : 'collapsible'} aria-hidden={!reportOpen}>
+        <div className="collapsible-inner">
         <p className="muted small">Last 7 days. Tap any day — like Tuesday — to see that day&apos;s expenses.</p>
         {loading ? <p className="muted">Loading…</p> : dailyReports.map((report) => {
           const open = expandedDay === report.date;
@@ -723,10 +778,11 @@ function HomeScreen({ user }) {
                   <strong>{report.date === today ? 'Today' : report.weekday}</strong>
                   <span className="muted small"> {report.dateLabel} · {report.items.length} {report.items.length === 1 ? 'expense' : 'expenses'}</span>
                 </span>
-                <strong className={report.total > dailyLimit ? 'over-text' : ''}>{formatRupees(report.total)} {open ? '▾' : '▸'}</strong>
+                <strong className={report.total > dailyLimit ? 'over-text' : ''}>{formatRupees(report.total)} <span className={open ? 'chevron open' : 'chevron'} aria-hidden="true">▸</span></strong>
               </button>
               <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${(report.total / maxDayTotal) * 100}%` }} /></div>
-              {open && (
+              <div className={open ? 'collapsible open' : 'collapsible'} aria-hidden={!open}>
+              <div className="collapsible-inner">
                 <div className="daily-report-detail">
                   {report.items.length === 0 ? (
                     <p className="muted">No expenses on {report.weekday}.</p>
@@ -740,20 +796,22 @@ function HomeScreen({ user }) {
                     ? `${formatRupees(report.total - dailyLimit)} over your ${formatRupees(dailyLimit)} daily limit`
                     : `${formatRupees(dailyLimit - report.total)} under your ${formatRupees(dailyLimit)} daily limit`}</p>
                 </div>
-              )}
+              </div>
+              </div>
             </div>
           );
         })}
-        </>)}
+        </div>
+        </div>
       </section>
 
-      <section className="card">
+      <section key="insights" className="card home-rise" style={{ animationDelay: '0.42s' }}>
         <h2>🧠 Spending insights</h2>
-        {insights.length === 0 ? <p className="muted">Add a few expenses and I will spot your patterns here.</p> : insights.map((t) => <p key={t}>{t}</p>)}
+        {insights.length === 0 ? <p className="muted">Add a few expenses and I will spot your patterns here.</p> : insights.map((t, idx) => <p key={t} className="insight-line" style={{ '--i': Math.min(idx, 6) }}>{t}</p>)}
       </section>
 
-      <section className="card">
-        <div className="row-between"><h2>🎯 Savings goal</h2>{goal.amount > 0 && <strong>{formatRupees(goal.saved)} / {formatRupees(goal.amount)}</strong>}</div>
+      <section key="goal" className="card home-rise" style={{ animationDelay: '0.5s' }}>
+        <div className="row-between"><h2>🎯 Savings goal</h2>{goal.amount > 0 && <strong><AnimatedRupees value={goal.saved} /> / {formatRupees(goal.amount)}</strong>}</div>
         {goal.amount > 0 ? (<>
           <p>{goal.name || 'My goal'} — {Math.min(100, Math.round((goal.saved / goal.amount) * 100))}% done{goal.saved >= goal.amount ? ' 🎉 Goal reached!' : ` · ${formatRupees(goal.amount - goal.saved)} to go`}</p>
           <div className="progress" aria-hidden="true"><div className="progress-bar" style={{ width: `${Math.min(100, (goal.saved / goal.amount) * 100)}%` }} /></div>
@@ -761,12 +819,12 @@ function HomeScreen({ user }) {
         {editingGoal ? <GoalForm initial={goal} onCancel={() => setEditingGoal(false)} onSave={handleSaveGoal} /> : <button type="button" className="link" onClick={() => setEditingGoal(true)}>{goal.amount > 0 ? 'Update goal / add saving' : 'Set my goal'}</button>}
       </section>
 
-      <button type="button" className="primary add-button" onClick={() => setEditing('new')}>
+      <button key="add" type="button" className="primary add-button home-rise" style={{ animationDelay: '0.56s' }} onClick={() => setEditing('new')}>
         + Add expense
       </button>
 
       {editing && (
-        <ExpenseForm
+        <ExpenseForm key="expense-form"
           user={user}
           categories={categories}
           expense={editing === 'new' ? null : editing}
@@ -779,7 +837,7 @@ function HomeScreen({ user }) {
         />
       )}
 
-      <section>
+      <section key="expenses" className="home-rise" style={{ animationDelay: '0.62s' }}>
         <h2>Your expenses</h2>
         {loading ? (
           <p className="muted">Loading your expenses…</p>
@@ -799,11 +857,11 @@ function HomeScreen({ user }) {
                 </span>
               </h3>
               <ul className="expense-list">
-                {items.map((expense) => (
-                  <li key={expense.id}>
+                {items.map((expense, idx) => (
+                  <li key={expense.id} className="expense-li" style={{ '--i': Math.min(idx, 10) }}>
                     <button
                       type="button"
-                      className="expense-item"
+                      className={freshIds.has(expense.id) ? 'expense-item fresh' : 'expense-item'}
                       onClick={() => setEditing(expense)}
                       title="Tap to edit or delete"
                     >
@@ -839,7 +897,7 @@ function LimitForm({ initial, onCancel, onSave }) {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="inline-form">
+    <form onSubmit={handleSubmit} className="inline-form sheet-form">
       <label>
         Daily limit (₹)
         <input
@@ -915,7 +973,7 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
   }
 
   return (
-    <section className="card form-card">
+    <section className="card form-card sheet-form">
       <h2>{expense ? 'Edit expense' : 'Add expense'}</h2>
       <form onSubmit={handleSubmit}>
         <label>
@@ -958,7 +1016,7 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
           ))}
         </div>
         {category === 'Other' && (
-          <label>
+          <label className="custom-cat-field">
             New category name
             <input
               type="text"
@@ -1021,7 +1079,7 @@ function GoalForm({ initial, onCancel, onSave }) {
   const [saved, setSaved] = useState(initial.saved ? String(initial.saved) : '');
   function handleSubmit(e) { e.preventDefault(); onSave({ name: name.trim(), amount: Number(amount) || 0, saved: Number(saved) || 0 }); }
   return (
-    <form onSubmit={handleSubmit} className="inline-form">
+    <form onSubmit={handleSubmit} className="inline-form sheet-form">
       <label>Goal name<input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. New phone" maxLength={60} /></label>
       <label>Goal amount (₹)<input type="number" inputMode="decimal" min="1" step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 15000" /></label>
       <label>Saved so far (₹)<input type="number" inputMode="decimal" min="0" step="any" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="e.g. 2000" /></label>
