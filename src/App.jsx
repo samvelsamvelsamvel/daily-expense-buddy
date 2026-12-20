@@ -94,9 +94,114 @@ function InstallButton() {
   );
 }
 
+// ---- User manual with animated sample video (top-left) ----
+const MANUAL_STEPS = [
+  { icon: '👋', title: 'Create account / Sign in', text: 'Use your email and a password. Your expenses are private — only you can see them.', demo: '📧 you@example.com  •  🔑 ••••••  →  Sign in ✅' },
+  { icon: '➕', title: 'Add an expense', text: 'Tap “+ Add expense”, type the amount, pick a category like Food or Bus, then tap Save.', demo: '₹50  🍛 Food  →  Save ✅' },
+  { icon: '✨', title: 'New category', text: 'Pick “Other” and type a new name like Shopping. It is added to your category list automatically.', demo: 'Other → Shopping ✨ → added to list ✅' },
+  { icon: '🎯', title: 'Daily limit', text: 'Tap “Change daily limit” and set your limit, for example ₹300. The app warns you near the limit.', demo: 'Spent ₹240 of ₹300  ⚠️ almost there' },
+  { icon: '📊', title: 'See your spending', text: 'Check today, this week, monthly analytics and spending insights on the home screen.', demo: 'This week ₹850  •  Top: 🍛 Food' },
+  { icon: '🐷', title: 'Savings goal', text: 'Set a goal name and amount, then update how much you saved. Watch the bar grow.', demo: 'New phone ₹5,000  •  Saved ₹1,200 🐷' },
+  { icon: '📲', title: 'Install on phone', text: 'In Safari tap Share → “Add to Home Screen”. On Android tap “Install app”.', demo: 'Share ⬆️ → Add to Home Screen 📲' },
+];
+
+function UserManual() {
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState(0);
+  const [playing, setPlaying] = useState(true);
+
+  // Sample video: auto-play the mock walkthrough while the manual is open.
+  useEffect(() => {
+    if (!open || !playing) return undefined;
+    const t = setInterval(() => setStep((s) => (s + 1) % MANUAL_STEPS.length), 2400);
+    return () => clearInterval(t);
+  }, [open, playing]);
+
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open]);
+
+  const current = MANUAL_STEPS[step];
+  const btn = {
+    position: 'fixed', top: 12, left: 12, zIndex: 60,
+    background: '#6d4bd8', color: '#fff', border: 'none', borderRadius: 999,
+    padding: '9px 14px', fontWeight: 700, fontSize: '0.9rem',
+    boxShadow: '0 4px 14px rgba(60,40,120,0.35)',
+  };
+  return (
+    <>
+      <style>{'@keyframes manualPop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}@keyframes manualFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}'}</style>
+      <button type="button" style={btn} aria-label="Open user manual" onClick={() => { setOpen(true); setPlaying(true); }}>
+        📖 Manual
+      </button>
+      {open && (
+        <div
+          role="dialog" aria-modal="true" aria-label="User manual"
+          onClick={() => setOpen(false)}
+          style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(24,16,48,0.62)', overflowY: 'auto', padding: '18px 12px 40px' }}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            style={{ maxWidth: 520, margin: '0 auto', background: '#fff', borderRadius: 20, padding: 20, animation: 'manualPop .35s ease' }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <h2 style={{ margin: 0 }}>📖 User Manual</h2>
+              <button type="button" className="ghost" aria-label="Close manual" onClick={() => setOpen(false)}>✕ Close</button>
+            </div>
+            <p className="muted small">Simple steps. Watch the sample video, then read below.</p>
+
+            {/* Sample video: animated in-app demo, works offline */}
+            <div aria-label="Sample video" style={{ background: 'linear-gradient(160deg,#241b3a,#6d4bd8)', borderRadius: 16, padding: '18px 16px', color: '#fff', textAlign: 'center' }}>
+              <div style={{ fontSize: '0.8rem', letterSpacing: 1, opacity: 0.85 }}>▶ SAMPLE VIDEO</div>
+              <div key={step} style={{ animation: 'manualPop .45s ease', minHeight: 150, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }}>
+                <div style={{ fontSize: '3rem', animation: 'manualFloat 2s ease-in-out infinite' }}>{current.icon}</div>
+                <div style={{ fontWeight: 800, fontSize: '1.15rem' }}>{step + 1}. {current.title}</div>
+                <div style={{ background: 'rgba(255,255,255,0.16)', borderRadius: 12, padding: '10px 12px', fontWeight: 600 }}>{current.demo}</div>
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 6, margin: '10px 0' }}>
+                {MANUAL_STEPS.map((s, i) => (
+                  <button key={s.title} type="button" aria-label={`Video step ${i + 1}: ${s.title}`}
+                    onClick={() => { setStep(i); setPlaying(false); }}
+                    style={{ width: i === step ? 22 : 9, height: 9, borderRadius: 999, border: 'none', padding: 0, background: i === step ? '#fff' : 'rgba(255,255,255,0.4)', transition: 'width .3s' }} />
+                ))}
+              </div>
+              <div style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
+                <button type="button" className="ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }}
+                  onClick={() => { setStep((step - 1 + MANUAL_STEPS.length) % MANUAL_STEPS.length); setPlaying(false); }}>⏮ Prev</button>
+                <button type="button" className="ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }}
+                  onClick={() => setPlaying(!playing)}>{playing ? '⏸ Pause' : '▶ Play'}</button>
+                <button type="button" className="ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }}
+                  onClick={() => { setStep((step + 1) % MANUAL_STEPS.length); setPlaying(false); }}>Next ⏭</button>
+              </div>
+            </div>
+
+            <ol style={{ paddingLeft: 22, lineHeight: 1.55 }}>
+              {MANUAL_STEPS.map((s, i) => (
+                <li key={s.title} style={{ margin: '10px 0', fontWeight: i === step ? 700 : 400 }}>
+                  {s.icon} <strong>{s.title}:</strong> {s.text}
+                </li>
+              ))}
+            </ol>
+            <p className="muted small">Tip: tap any expense to edit or delete it. Your data stays private to your account. 🎀</p>
+            <button type="button" className="primary" onClick={() => setOpen(false)}>Got it ✅</button>
+          </div>
+        </div>
+      )}
+    </>
+  );
+}
+
 export default function App() {
   if (!isSupabaseConfigured) return <SetupScreen />;
-  return <ExpenseBuddy />;
+  return (
+    <>
+      <UserManual />
+      <ExpenseBuddy />
+    </>
+  );
 }
 
 function SetupScreen() {
