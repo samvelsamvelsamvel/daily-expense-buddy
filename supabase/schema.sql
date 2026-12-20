@@ -20,8 +20,10 @@ create table if not exists public.expenses (
   user_id uuid not null default auth.uid()
     references auth.users (id) on delete cascade,
   amount numeric(12, 2) not null check (amount > 0),
+  -- Any category name: defaults (Food, Bus, Recharge, Fun, Other) plus
+  -- custom categories each user creates by typing a name under Other.
   category text not null
-    check (category in ('Food', 'Bus', 'Recharge', 'Fun', 'Other')),
+    check (char_length(trim(category)) between 1 and 30),
   note text not null default '',
   expense_date date not null default current_date,
   created_at timestamptz not null default now(),
@@ -139,3 +141,10 @@ create policy "user_settings_delete_own"
 grant usage on schema public to authenticated;
 grant select, insert, update, delete on public.expenses to authenticated;
 grant select, insert, update, delete on public.user_settings to authenticated;
+
+-- ---------- Custom categories migration (existing projects) ----------
+-- Run once in the SQL Editor if your project was created with the old
+-- fixed category list, so custom category names can be saved:
+--   alter table public.expenses drop constraint if exists expenses_category_check;
+--   alter table public.expenses add constraint expenses_category_check
+--     check (char_length(trim(category)) between 1 and 30);

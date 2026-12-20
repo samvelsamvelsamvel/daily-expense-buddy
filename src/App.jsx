@@ -1,8 +1,34 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabaseClient.js';
 
-const CATEGORIES = ['Food', 'Bus', 'Recharge', 'Fun', 'Other'];
+const DEFAULT_CATEGORIES = ['Food', 'Bus', 'Recharge', 'Fun', 'Other'];
 const CATEGORY_ICONS = { Food: '🍛', Bus: '🚌', Recharge: '📱', Fun: '🎉', Other: '🧾' };
+
+function categoryIcon(category) {
+  return CATEGORY_ICONS[category] ?? '✨';
+}
+
+// Clean a typed category name: trim, collapse spaces, Title Case words.
+function normalizeCategoryName(name) {
+  return String(name || '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .slice(0, 30)
+    .replace(/\b\w/g, (ch) => ch.toUpperCase());
+}
+
+// Default categories + this user's own custom categories (from their
+// saved expenses), with Other always last. So a category typed once
+// under Other automatically appears in the list next time.
+function deriveCategories(expenses) {
+  const custom = [];
+  for (const x of expenses) {
+    const c = String(x.category || '').trim();
+    if (c && !DEFAULT_CATEGORIES.includes(c) && !custom.includes(c)) custom.push(c);
+  }
+  custom.sort((a, b) => a.localeCompare(b));
+  return [...DEFAULT_CATEGORIES.slice(0, -1), ...custom, 'Other'];
+}
 const DEFAULT_LIMIT = 300;
 
 // Local date as YYYY-MM-DD (uses the user's own timezone, not UTC).
@@ -290,13 +316,15 @@ function HomeScreen({ user }) {
   );
   const weekTotal = weekExpenses.reduce((sum, x) => sum + Number(x.amount), 0);
 
+  const categories = useMemo(() => deriveCategories(expenses), [expenses]);
+
   const categoryTotals = useMemo(() => {
-    const totals = Object.fromEntries(CATEGORIES.map((c) => [c, 0]));
+    const totals = Object.fromEntries(categories.map((c) => [c, 0]));
     for (const x of weekExpenses) {
-      if (x.category in totals) totals[x.category] += Number(x.amount);
+      totals[x.category] = (totals[x.category] || 0) + Number(x.amount);
     }
     return totals;
-  }, [weekExpenses]);
+  }, [weekExpenses, categories]);
   const maxCategory = Math.max(...Object.values(categoryTotals), 1);
 
   const monthPrefix = today.slice(0, 7);
@@ -305,10 +333,10 @@ function HomeScreen({ user }) {
   const monthExpenses = expenses.filter((x) => String(x.expense_date||'').startsWith(monthPrefix));
   const monthTotal = monthExpenses.reduce((sum, x) => sum + Number(x.amount), 0);
   const lastMonthTotal = expenses.filter((x) => String(x.expense_date||'').startsWith(lastMonthPrefix)).reduce((sum, x) => sum + Number(x.amount), 0);
-  const monthCategoryTotals = Object.fromEntries(CATEGORIES.map((c) => [c, 0]));
-  for (const x of monthExpenses) if (x.category in monthCategoryTotals) monthCategoryTotals[x.category] += Number(x.amount);
+  const monthCategoryTotals = Object.fromEntries(categories.map((c) => [c, 0]));
+  for (const x of monthExpenses) monthCategoryTotals[x.category] = (monthCategoryTotals[x.category] || 0) + Number(x.amount);
   const maxMonthCategory = Math.max(...Object.values(monthCategoryTotals), 1);
-  const topCategory = CATEGORIES.reduce((a, b) => (monthCategoryTotals[b] > monthCategoryTotals[a] ? b : a), CATEGORIES[0]);
+  const topCategory = categories.reduce((a, b) => ((monthCategoryTotals[b] || 0) > (monthCategoryTotals[a] || 0) ? b : a), categories[0]);
   const dayOfMonth = Number(today.slice(8, 10));
   const avgPerDay = dayOfMonth ? monthTotal / dayOfMonth : 0;
   const monthName = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
@@ -316,7 +344,7 @@ function HomeScreen({ user }) {
 
   const insights = [];
   if (monthTotal > 0) {
-    insights.push(`Your biggest spending is ${CATEGORY_ICONS[topCategory]} ${topCategory} — ${Math.round((monthCategoryTotals[topCategory] / monthTotal) * 100)}% of this month.`);
+    insights.push(`Your biggest spending is ${categoryIcon(topCategory)} ${topCategory} — ${Math.round((monthCategoryTotals[topCategory] / monthTotal) * 100)}% of this month.`);
     const biggest = [...monthExpenses].sort((a, b) => Number(b.amount) - Number(a.amount))[0];
     if (biggest) insights.push(`Biggest single expense: ${formatRupees(biggest.amount)} on ${biggest.category}${biggest.note ? ` (${biggest.note})` : ''}.`);
     const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
@@ -434,31 +462,31 @@ function HomeScreen({ user }) {
           <h2>This week</h2>
           <strong>{formatRupees(weekTotal)}</strong>
         </div>
-        {CATEGORIES.map((category) => (
+        {categories.map((category) => (
           <div className="category-row" key={category}>
             <span className="category-name">
-              {CATEGORY_ICONS[category]} {category}
+              {categoryIcon(category)} {category}
             </span>
             <div className="bar-track" aria-hidden="true">
               <div
                 className="bar"
-                style={{ width: `${(categoryTotals[category] / maxCategory) * 100}%` }}
+                style={{ width: `${((categoryTotals[category] || 0) / maxCategory) * 100}%` }}
               />
             </div>
-            <span className="category-amount">{formatRupees(categoryTotals[category])}</span>
+            <span className="category-amount">{formatRupees(categoryTotals[category] || 0)}</span>
           </div>
         ))}
       </section>
 
       <section className="card">
         <div className="row-between"><h2>📊 {monthName}</h2><strong>{formatRupees(monthTotal)}</strong></div>
-        <p className="muted">Average {formatRupees(avgPerDay)}/day{monthTotal > 0 ? ` · Top: ${CATEGORY_ICONS[topCategory]} ${topCategory} ${formatRupees(monthCategoryTotals[topCategory])}` : ''}</p>
+        <p className="muted">Average {formatRupees(avgPerDay)}/day{monthTotal > 0 ? ` · Top: ${categoryIcon(topCategory)} ${topCategory} ${formatRupees(monthCategoryTotals[topCategory])}` : ''}</p>
         {monthChange !== null && <p className="muted">{monthChange >= 0 ? '▲' : '▼'} {Math.abs(monthChange).toFixed(0)}% vs last month ({formatRupees(lastMonthTotal)})</p>}
-        {CATEGORIES.map((category) => (
+        {categories.map((category) => (
           <div className="category-row" key={category}>
-            <span className="category-name">{CATEGORY_ICONS[category]} {category}</span>
-            <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${(monthCategoryTotals[category] / maxMonthCategory) * 100}%` }} /></div>
-            <span className="category-amount">{formatRupees(monthCategoryTotals[category])}</span>
+            <span className="category-name">{categoryIcon(category)} {category}</span>
+            <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${((monthCategoryTotals[category] || 0) / maxMonthCategory) * 100}%` }} /></div>
+            <span className="category-amount">{formatRupees(monthCategoryTotals[category] || 0)}</span>
           </div>
         ))}
       </section>
@@ -484,6 +512,7 @@ function HomeScreen({ user }) {
       {editing && (
         <ExpenseForm
           user={user}
+          categories={categories}
           expense={editing === 'new' ? null : editing}
           onCancel={() => setEditing(null)}
           onSaved={() => {
@@ -523,7 +552,7 @@ function HomeScreen({ user }) {
                       title="Tap to edit or delete"
                     >
                       <span className="expense-main">
-                        {CATEGORY_ICONS[expense.category] ?? '🧾'} {expense.category}
+                        {categoryIcon(expense.category)} {expense.category}
                         {expense.note ? <span className="muted"> · {expense.note}</span> : null}
                       </span>
                       <strong>{formatRupees(expense.amount)}</strong>
@@ -575,9 +604,10 @@ function LimitForm({ initial, onCancel, onSave }) {
   );
 }
 
-function ExpenseForm({ user, expense, onCancel, onSaved, onDelete }) {
+function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel, onSaved, onDelete }) {
   const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
   const [category, setCategory] = useState(expense?.category ?? 'Food');
+  const [customCategory, setCustomCategory] = useState('');
   const [note, setNote] = useState(expense?.note ?? '');
   const [date, setDate] = useState(expense?.expense_date ?? toLocalDateString());
   const [busy, setBusy] = useState(false);
@@ -590,12 +620,20 @@ function ExpenseForm({ user, expense, onCancel, onSaved, onDelete }) {
       setError('Please enter an amount bigger than ₹0.');
       return;
     }
+    // Typing a name under Other creates a new category: the expense is
+    // saved with that name (not Other), so it joins the category list.
+    let finalCategory = category;
+    if (category === 'Other' && customCategory.trim()) {
+      const typed = normalizeCategoryName(customCategory);
+      finalCategory =
+        categories.find((c) => c.toLowerCase() === typed.toLowerCase()) ?? typed;
+    }
     setBusy(true);
     setError('');
     const payload = {
       user_id: user.id,
       amount: value,
-      category,
+      category: finalCategory,
       note: note.trim(),
       expense_date: date,
     };
@@ -609,7 +647,12 @@ function ExpenseForm({ user, expense, onCancel, onSaved, onDelete }) {
 
     setBusy(false);
     if (result.error) {
-      setError(`Could not save: ${result.error.message}`);
+      const msg = result.error.message || '';
+      setError(
+        /category/i.test(msg) && /check|constraint/i.test(msg)
+          ? 'New categories need one small database update first — please try again after it is done.'
+          : `Could not save: ${msg}`,
+      );
       return;
     }
     onSaved();
@@ -647,17 +690,33 @@ function ExpenseForm({ user, expense, onCancel, onSaved, onDelete }) {
 
         <p className="field-label">Category</p>
         <div className="chip-row">
-          {CATEGORIES.map((c) => (
+          {categories.map((c) => (
             <button
               key={c}
               type="button"
               className={category === c ? 'chip selected' : 'chip'}
               onClick={() => setCategory(c)}
             >
-              {CATEGORY_ICONS[c]} {c}
+              {categoryIcon(c)} {c}
             </button>
           ))}
         </div>
+        {category === 'Other' && (
+          <label>
+            New category name
+            <input
+              type="text"
+              value={customCategory}
+              onChange={(e) => setCustomCategory(e.target.value)}
+              placeholder="e.g. Shopping, Petrol, College"
+              maxLength={30}
+            />
+            <span className="muted small">
+              Type a name and it will be added to your category list automatically.
+              Leave blank to keep it as Other.
+            </span>
+          </label>
+        )}
 
         <label>
           Note (optional)
