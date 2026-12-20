@@ -1538,3 +1538,50 @@ body {
 .auth-lang-row label { font-weight: 700; white-space: nowrap; }
 .auth-lang-row .currency-select { flex: 1 1 auto; }
 .currency-row .currency-select { flex: 1 1 150px; }
+
+/* --- Manual button visibility fix (Samvel: "manual option is hidden") ---
+   Root cause: on the auth screen it was a small translucent glass pill
+   (rgba(255,255,255,.14)) that blended into the pink/cyan hero waves;
+   on home it was a small pill easy to miss above the new
+   language/currency row. Now: big, solid, high-contrast, 48px tap target
+   on both screens. Home keeps it top-left above the app name (in-flow,
+   never covering it); auth keeps it top-right in the hero as a solid
+   cream pill that pops on navy, clear of the brand and language row. */
+.manual-bar {
+  position: relative; z-index: 70;
+  padding: calc(env(safe-area-inset-top, 0px) + 14px) 16px 2px;
+}
+.manual-btn {
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 48px; padding: 12px 20px;
+  font-size: 1rem; font-weight: 800; letter-spacing: 0.01em;
+  color: #fffaf2; cursor: pointer;
+  background: linear-gradient(150deg, #5d3d27, var(--sandal-brown, #6f4a2f) 55%, var(--sandal-caramel, #b7793f));
+  border: 2px solid #e8b96f;
+  border-radius: 999px;
+  box-shadow: 0 10px 24px rgba(93, 61, 39, 0.45), 0 0 0 3px rgba(232, 185, 111, 0.35);
+}
+.manual-btn:hover { filter: brightness(1.07); }
+.manual-btn:focus-visible { outline: 3px solid #b7793f; outline-offset: 3px; }
+body:has(.auth-shell) .manual-bar {
+  position: fixed; z-index: 80; margin: 0; padding: 0; width: auto;
+  top: calc(env(safe-area-inset-top, 0px) + 14px);
+  right: max(14px, calc(50% - 246px));
+}
+body:has(.auth-shell) .manual-btn {
+  background: linear-gradient(150deg, #fffdf8, #f7e8cf);
+  color: #3b2a1e;
+  border: 2px solid #e8b96f;
+  -webkit-backdrop-filter: none; backdrop-filter: none;
+  min-height: 48px; padding: 12px 18px; font-size: 0.98rem;
+  box-shadow: 0 12px 28px rgba(8, 6, 40, 0.5), 0 0 0 3px rgba(232, 185, 111, 0.4);
+}
+/* Keep the auth brand clear of the now-bigger Manual pill */
+.auth-brand { padding-right: 158px; }
+@media (max-width: 420px) {
+  .auth-brand { padding-right: 148px; }
+  .auth-brand-name { font-size: 0.92rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .manual-btn { transition: none; }
+}
