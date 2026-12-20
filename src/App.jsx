@@ -694,8 +694,12 @@ function HomeScreen({ user }) {
         <p key="monthly-alert" className="notice alert-slide">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
       ) : null}
 
-      <section key="hero" className="card hero home-rise" style={{ animationDelay: '0.1s' }}>
-        <p className="muted">Spent today</p>
+      <section key="hero" className="card hero home-rise spent-today-always" style={{ animationDelay: '0.1s' }}>
+        <span className="spent-today-flow" aria-hidden="true" />
+        <span className="spent-today-wave spent-today-wave-a" aria-hidden="true" />
+        <span className="spent-today-wave spent-today-wave-b" aria-hidden="true" />
+        <span className="spent-today-shine" aria-hidden="true" />
+        <p className="muted"><span className="spent-today-icon" aria-hidden="true">💸</span> Spent today</p>
         <p className="big"><AnimatedRupees value={todayTotal} /></p>
         <div className="progress" aria-hidden="true">
           <div

@@ -756,3 +756,84 @@ body:has(.auth-shell) .manual-btn {
 .collapsible.open { visibility: visible; transition: grid-template-rows 0.48s cubic-bezier(0.22, 1, 0.36, 1), visibility 0s; }
 .card.hero > * { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .collapsible { transition: none; } }
+
+/* --- Spent today: always-active animation (Samvel asked) ---
+   Gradient keeps flowing, waves drift, shine sweeps every few seconds.
+   Numbers stay still and readable. Transform/opacity/background-position only. */
+@keyframes spent-today-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 100% 50%; }
+}
+@keyframes spent-today-wave-a {
+  from { transform: translate3d(-6%, 0, 0) rotate(-4deg); }
+  to { transform: translate3d(7%, -10px, 0) rotate(3deg); }
+}
+@keyframes spent-today-wave-b {
+  from { transform: translate3d(8%, 6px, 0) rotate(3deg); }
+  to { transform: translate3d(-7%, -6px, 0) rotate(-3deg); }
+}
+@keyframes spent-today-shine {
+  0%, 55% { transform: translate3d(-160%, 0, 0) skewX(-18deg); opacity: 0; }
+  62% { opacity: 1; }
+  88%, 100% { transform: translate3d(380%, 0, 0) skewX(-18deg); opacity: 0; }
+}
+@keyframes spent-today-glow {
+  from { box-shadow: 0 18px 38px rgba(60, 40, 140, 0.32); }
+  to { box-shadow: 0 20px 46px rgba(109, 75, 216, 0.48); }
+}
+@keyframes spent-today-icon-float {
+  from { transform: translate3d(0, 0, 0) rotate(-4deg); }
+  to { transform: translate3d(0, -4px, 0) rotate(5deg); }
+}
+.card.hero.spent-today-always {
+  isolation: isolate;
+  animation:
+    home-card-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards,
+    spent-today-glow 4.5s ease-in-out infinite alternate;
+}
+.card.hero .spent-today-flow,
+.card.hero .spent-today-wave,
+.card.hero .spent-today-shine {
+  position: absolute; pointer-events: none; z-index: 0;
+}
+.spent-today-flow {
+  inset: 0;
+  background: linear-gradient(120deg,
+    rgba(53, 182, 242, 0) 0%,
+    rgba(53, 182, 242, 0.20) 30%,
+    rgba(242, 143, 208, 0.18) 55%,
+    rgba(138, 99, 232, 0) 85%);
+  background-size: 220% 220%;
+  animation: spent-today-flow 8s ease-in-out infinite alternate;
+}
+.spent-today-wave {
+  left: -25%; width: 150%; height: 120px;
+  border-radius: 50%;
+  will-change: transform;
+}
+.spent-today-wave-a {
+  bottom: -78px;
+  background: radial-gradient(ellipse at center, rgba(126, 224, 255, 0.32), rgba(126, 224, 255, 0) 70%);
+  animation: spent-today-wave-a 7s ease-in-out infinite alternate;
+}
+.spent-today-wave-b {
+  bottom: -92px;
+  background: radial-gradient(ellipse at center, rgba(255, 179, 226, 0.30), rgba(255, 179, 226, 0) 70%);
+  animation: spent-today-wave-b 9.5s ease-in-out infinite alternate;
+}
+.spent-today-shine {
+  top: 0; bottom: 0; left: 0; width: 42%;
+  background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,0.20), rgba(255,255,255,0));
+  animation: spent-today-shine 5.5s ease-in-out infinite;
+}
+.spent-today-icon {
+  display: inline-block;
+  animation: spent-today-icon-float 3s ease-in-out infinite alternate;
+}
+@media (prefers-reduced-motion: reduce) {
+  .card.hero.spent-today-always,
+  .spent-today-flow, .spent-today-wave, .spent-today-shine, .spent-today-icon {
+    animation: none !important;
+  }
+  .spent-today-shine { display: none; }
+}
