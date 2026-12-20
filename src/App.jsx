@@ -125,18 +125,15 @@ function UserManual() {
   }, [open]);
 
   const current = MANUAL_STEPS[step];
-  const btn = {
-    position: 'fixed', top: 12, left: 12, zIndex: 60,
-    background: '#6d4bd8', color: '#fff', border: 'none', borderRadius: 999,
-    padding: '9px 14px', fontWeight: 700, fontSize: '0.9rem',
-    boxShadow: '0 4px 14px rgba(60,40,120,0.35)',
-  };
   return (
     <>
       <style>{'@keyframes manualPop{from{opacity:0;transform:translateY(14px) scale(.97)}to{opacity:1;transform:none}}@keyframes manualFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}'}</style>
-      <button type="button" style={btn} aria-label="Open user manual" onClick={() => { setOpen(true); setPlaying(true); }}>
-        📖 Manual
-      </button>
+      {/* In-flow top-left bar: sits above the heading, never overlaps the app name. */}
+      <div className="manual-bar">
+        <button type="button" className="manual-btn" aria-label="Open user manual" onClick={() => { setOpen(true); setPlaying(true); }}>
+          📖 Manual
+        </button>
+      </div>
       {open && (
         <div
           role="dialog" aria-modal="true" aria-label="User manual"

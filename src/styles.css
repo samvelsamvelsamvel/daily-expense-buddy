@@ -23,7 +23,26 @@ body {
 .shell {
   max-width: 560px;
   margin: 0 auto;
-  padding: 20px 16px 48px;
+  padding: 14px 16px 48px;
+}
+
+/* Manual button: in-flow top-left row above the heading (no overlap). */
+.manual-bar {
+  max-width: 560px;
+  margin: 0 auto;
+  padding: 14px 16px 0;
+  display: flex;
+  justify-content: flex-start;
+}
+.manual-btn {
+  background: var(--accent);
+  color: #fff;
+  border: none;
+  border-radius: 999px;
+  padding: 9px 14px;
+  font-weight: 700;
+  font-size: 0.9rem;
+  box-shadow: 0 4px 14px rgba(60, 40, 120, 0.35);
 }
 
 h1 { font-size: 1.5rem; margin: 0 0 8px; }
@@ -49,6 +68,8 @@ h3.day-label { font-size: 0.95rem; margin: 18px 0 8px; }
   align-items: center;
   gap: 12px;
 }
+.topbar h1 { margin: 0; }
+.topbar .ghost { flex-shrink: 0; white-space: nowrap; }
 
 .hero .big { font-size: 2.4rem; font-weight: 800; margin: 4px 0; }
 .progress {
