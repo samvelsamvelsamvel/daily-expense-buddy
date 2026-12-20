@@ -224,12 +224,83 @@ function UserManual() {
   );
 }
 
+// ---- App-opening splash: plays once per page load / PWA launch ----
+// Covers the auth-loading moment, then lifts away revealing login or
+// home already mounted underneath. Gone by ~1.6s no matter what;
+// skipped entirely when the user prefers reduced motion.
+const SPLASH_STARS = [
+  [12, 16, 0, 18], [82, 12, 0.25, 22], [24, 30, 0.5, 14], [70, 26, 0.1, 16],
+  [8, 52, 0.65, 15], [90, 48, 0.4, 19], [18, 74, 0.2, 20], [78, 72, 0.55, 15],
+  [34, 10, 0.75, 13], [58, 84, 0.3, 17], [44, 66, 0.85, 12], [64, 40, 0.6, 13],
+];
+const SPLASH_COINS = [
+  [16, 0, 20], [30, 0.35, 15], [68, 0.15, 17], [84, 0.5, 21], [48, 0.65, 14], [58, 0.05, 12],
+];
+
+function OpeningSplash({ phase }) {
+  if (phase === 'gone') return null;
+  return (
+    <div className={`app-opening ${phase === 'exit' ? 'app-opening-exit' : ''}`} aria-hidden="true">
+      <span className="app-opening-glow app-opening-glow-a" />
+      <span className="app-opening-glow app-opening-glow-b" />
+      <span className="app-opening-glow app-opening-glow-c" />
+      {SPLASH_STARS.map(([left, top, delay, size], i) => (
+        <span
+          key={`star-${i}`}
+          className="app-opening-star"
+          style={{ left: `${left}%`, top: `${top}%`, animationDelay: `${delay}s`, fontSize: size }}
+        >✦</span>
+      ))}
+      {SPLASH_COINS.map(([left, delay, size], i) => (
+        <span
+          key={`coin-${i}`}
+          className="app-opening-coin"
+          style={{ left: `${left}%`, animationDelay: `${delay}s`, fontSize: size }}
+        >₹</span>
+      ))}
+      <div className="app-opening-centre">
+        <div className="app-opening-logo-wrap">
+          <span className="splash-ring splash-ring-outer" />
+          <span className="splash-ring splash-ring-inner" />
+          <div className="app-opening-logo">💸</div>
+        </div>
+        <div className="app-opening-name">
+          <span style={{ animationDelay: '0.35s' }}>Daily</span>{' '}
+          <span style={{ animationDelay: '0.48s' }}>Expense</span>{' '}
+          <span style={{ animationDelay: '0.61s' }}>Buddy</span>
+        </div>
+        <p className="app-opening-tagline">Track small. Save big. 🎀</p>
+        <div className="app-opening-progress"><span /></div>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
-  if (!isSupabaseConfigured) return <SetupScreen />;
+  const [splashPhase, setSplashPhase] = useState(() => (
+    window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'gone' : 'show'
+  ));
+
+  useEffect(() => {
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
+    const exitTimer = setTimeout(() => setSplashPhase('exit'), 1150);
+    const goneTimer = setTimeout(() => setSplashPhase('gone'), 1620);
+    return () => { clearTimeout(exitTimer); clearTimeout(goneTimer); };
+  }, []);
+
+  if (!isSupabaseConfigured) {
+    return (
+      <>
+        <SetupScreen />
+        <OpeningSplash phase={splashPhase} />
+      </>
+    );
+  }
   return (
     <>
       <UserManual />
       <ExpenseBuddy />
+      <OpeningSplash phase={splashPhase} />
     </>
   );
 }
