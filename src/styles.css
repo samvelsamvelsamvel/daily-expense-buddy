@@ -1049,3 +1049,225 @@ body:has(.auth-shell) .manual-btn {
 @media (prefers-reduced-motion: reduce) {
   .spent-today-glows i { animation: none !important; }
 }
+
+/* --- Aesthetic beige / brown / sandal palette (Samvel) ---
+   Warm sand background, ivory-cream cards, espresso text,
+   caramel/terracotta/amber accents. Login navy-wave hero kept;
+   its sheet warms to cream. Spent today keeps all motion,
+   gradient warmed toward amber/rose/gold so it pops on beige. */
+:root {
+  --sandal-bg: #f3e7d7;
+  --sandal-beige: #e9d8c3;
+  --sandal-cream: #fffaf2;
+  --sandal-ivory: #fffdf8;
+  --sandal-espresso: #3b2a1e;
+  --sandal-taupe: #7a6653;
+  --sandal-caramel: #b7793f;
+  --sandal-terracotta: #c46a45;
+  --sandal-amber: #d99a4e;
+  --sandal-brown: #6f4a2f;
+  --sandal-border: #e6d3ba;
+  --sandal-track: #ecdcc6;
+  --bg: var(--sandal-bg);
+  --card: var(--sandal-cream);
+  --text: var(--sandal-espresso);
+  --muted: var(--sandal-taupe);
+  --accent: var(--sandal-caramel);
+  --accent-dark: var(--sandal-brown);
+  --danger: #b23a2a;
+  --success-bg: #eef0dc;
+  --error-bg: #fbe9dd;
+  --border: var(--sandal-border);
+}
+
+body {
+  background: linear-gradient(180deg, #f7efe3 0%, var(--sandal-bg) 45%, var(--sandal-beige) 100%);
+  color: var(--sandal-espresso);
+}
+
+/* Living warm background behind home */
+.shell.home-enter::before {
+  background:
+    radial-gradient(420px 300px at 8% -4%, rgba(217, 154, 78, 0.28), rgba(217, 154, 78, 0) 70%),
+    radial-gradient(460px 340px at 102% 22%, rgba(196, 106, 69, 0.20), rgba(196, 106, 69, 0) 70%),
+    radial-gradient(520px 380px at 50% 108%, rgba(232, 176, 106, 0.24), rgba(232, 176, 106, 0) 70%),
+    linear-gradient(180deg, #f7efe3 0%, var(--sandal-bg) 42%, var(--sandal-beige) 100%);
+}
+
+/* Cards: warm ivory, brown-tinted border + shadow */
+.card, .expense-item {
+  background: linear-gradient(165deg, var(--sandal-ivory), var(--sandal-cream));
+  border-color: var(--sandal-border);
+  box-shadow: 0 6px 20px rgba(111, 74, 47, 0.10);
+}
+.form-card { box-shadow: 0 20px 44px rgba(111, 74, 47, 0.20); }
+@media (hover: hover) and (pointer: fine) {
+  .home-enter .card:hover { box-shadow: 0 16px 34px rgba(111, 74, 47, 0.18); }
+  .expense-item:hover { box-shadow: 0 10px 24px rgba(111, 74, 47, 0.16); }
+}
+code { background: #f7ecdb; border-color: var(--sandal-border); }
+
+/* Buttons: brown-to-caramel */
+.manual-btn, .primary, .add-button {
+  background: linear-gradient(150deg, var(--sandal-brown), var(--sandal-caramel) 70%, var(--sandal-amber));
+  box-shadow: 0 12px 26px rgba(111, 74, 47, 0.34);
+}
+.primary:hover { background: linear-gradient(150deg, #5d3d27, #a56a35 70%, #c98a42); }
+.ghost { border-color: var(--sandal-border); background: rgba(255, 250, 242, 0.65); color: var(--sandal-espresso); }
+.link { color: var(--sandal-brown); }
+.tab.active { box-shadow: 0 6px 16px rgba(111, 74, 47, 0.34); }
+.tabs { background: #f1e2cd; }
+.tab { color: var(--sandal-taupe); }
+
+/* Inputs / chips: cream surfaces, warm amber focus */
+input, .chip {
+  background: var(--sandal-ivory);
+  border-color: var(--sandal-border);
+  color: var(--sandal-espresso);
+}
+input:focus, .auth input:focus, .sheet-form input:focus {
+  border-color: var(--sandal-caramel);
+  box-shadow: 0 0 0 4px rgba(217, 154, 78, 0.22);
+}
+.chip.selected {
+  background: linear-gradient(150deg, var(--sandal-brown), var(--sandal-caramel));
+  border-color: var(--sandal-brown);
+  box-shadow: 0 8px 18px rgba(111, 74, 47, 0.34);
+}
+.spinner { border-color: rgba(183, 121, 63, 0.28); border-top-color: var(--sandal-caramel); }
+
+/* Bars: caramel / terracotta / amber on warm sand tracks */
+.bar-track, .progress { background: var(--sandal-track); }
+.bar, .progress-bar {
+  background: linear-gradient(90deg, var(--sandal-terracotta), var(--sandal-caramel), var(--sandal-amber));
+}
+.progress-bar.over { background: linear-gradient(90deg, #c0392b, #e05a3a); }
+
+/* Daily report: warm cream toggle + detail */
+.daily-report-toggle {
+  background: linear-gradient(150deg, #f7ecdb, var(--sandal-cream));
+  border-color: var(--sandal-border);
+  color: var(--sandal-espresso);
+  box-shadow: 0 6px 18px rgba(111, 74, 47, 0.10);
+}
+.daily-report-detail { background: #f8eedd; }
+.daily-report { border-bottom-color: var(--sandal-border); }
+
+/* Notices keep warning semantics on warm palette */
+.notice.success { background: var(--success-bg); color: #4c5a2e; }
+.notice.error { background: var(--error-bg); color: #9c2f1d; }
+.over-text { color: #b23a2a; }
+
+/* Fresh expense glow, warmed */
+@keyframes fresh-glow {
+  0% { box-shadow: 0 0 0 0 rgba(217, 154, 78, 0.6); border-color: var(--sandal-amber); }
+  100% { box-shadow: 0 0 0 14px rgba(217, 154, 78, 0); }
+}
+.expense-item.fresh {
+  border-color: var(--sandal-amber);
+  background: linear-gradient(120deg, #fbeed3, var(--sandal-ivory));
+}
+
+/* Login: navy waves stay, sheet warms to cream, accents brown/caramel */
+.auth-sheet {
+  background: linear-gradient(180deg, var(--sandal-ivory), var(--sandal-cream));
+  box-shadow: 0 -18px 44px rgba(43, 26, 18, 0.38);
+}
+.auth-sheet .google-btn {
+  background: var(--sandal-ivory);
+  border-color: var(--sandal-border);
+  box-shadow: 0 8px 22px rgba(111, 74, 47, 0.14);
+}
+.google-btn { box-shadow: 0 4px 14px rgba(111, 74, 47, 0.14); }
+.google-btn:hover:not(:disabled) { box-shadow: 0 8px 22px rgba(111, 74, 47, 0.20); }
+.auth-divider::before, .auth-divider::after { background: var(--sandal-border); }
+.auth-sheet .tabs { background: #f1e2cd; }
+.auth-sheet .tab-pill {
+  background: linear-gradient(150deg, var(--sandal-brown), var(--sandal-caramel) 75%, var(--sandal-amber));
+  box-shadow: 0 8px 18px rgba(111, 74, 47, 0.36);
+}
+.auth-sheet input { background: #f8eedd; color: var(--sandal-espresso); }
+.auth-sheet input::placeholder { color: #b39a7d; }
+.auth-sheet input:focus {
+  background: var(--sandal-ivory);
+  border-color: var(--sandal-caramel);
+  box-shadow: 0 0 0 4px rgba(217, 154, 78, 0.22), 0 10px 22px rgba(111, 74, 47, 0.14);
+}
+.auth-sheet .auth-submit {
+  background: linear-gradient(150deg, var(--sandal-brown), var(--sandal-caramel) 70%, var(--sandal-amber));
+  box-shadow: 0 14px 30px rgba(111, 74, 47, 0.38);
+}
+.auth-submit { box-shadow: 0 10px 24px rgba(111, 74, 47, 0.32); }
+
+/* Spent today hero: same MAX motion, warmed to amber/rose/gold */
+.card.hero.spent-today-max {
+  background: linear-gradient(120deg, #2e1a12 0%, #6f3b26 24%, #a85b32 44%, #d99a4e 60%, #c46a7a 80%, #e8b06a 100%);
+  background-size: 300% 300%;
+  border-color: rgba(255, 227, 178, 0.35);
+  box-shadow: 0 18px 38px rgba(111, 59, 38, 0.38);
+}
+.card.hero::after {
+  background: radial-gradient(circle, rgba(232, 176, 106, 0.45), rgba(232, 176, 106, 0) 70%);
+}
+.spent-today-flow {
+  background: linear-gradient(115deg,
+    rgba(217, 154, 78, 0) 0%,
+    rgba(232, 176, 106, 0.5) 28%,
+    rgba(196, 106, 122, 0.45) 52%,
+    rgba(255, 227, 154, 0.4) 72%,
+    rgba(168, 91, 50, 0) 100%);
+  background-size: 230% 230%;
+}
+.spent-today-wave-a { background: radial-gradient(ellipse at center, rgba(255, 227, 154, 0.65), rgba(255, 227, 154, 0) 68%); }
+.spent-today-wave-b { background: radial-gradient(ellipse at center, rgba(232, 140, 120, 0.6), rgba(232, 140, 120, 0) 68%); }
+.spent-today-wave-c { background: radial-gradient(ellipse at center, rgba(217, 154, 78, 0.55), rgba(217, 154, 78, 0) 68%); }
+.spent-today-glows i:nth-child(1) { background: radial-gradient(circle, rgba(255, 227, 154, 0.85), rgba(255, 227, 154, 0) 68%); }
+.spent-today-glows i:nth-child(2) { background: radial-gradient(circle, rgba(232, 140, 120, 0.8), rgba(232, 140, 120, 0) 68%); }
+.spent-today-glows i:nth-child(3) { background: radial-gradient(circle, rgba(217, 154, 78, 0.85), rgba(217, 154, 78, 0) 68%); }
+.spent-today-glows i:nth-child(4) { background: radial-gradient(circle, rgba(255, 205, 140, 0.8), rgba(255, 205, 140, 0) 68%); }
+.spent-today-rings i:first-child {
+  box-shadow: 0 0 26px rgba(255, 227, 154, 0.5), inset 0 0 26px rgba(232, 140, 120, 0.35);
+}
+.spent-today-rings i:last-child {
+  border-color: rgba(255, 227, 154, 0.8);
+  background: conic-gradient(from 0deg, rgba(255,255,255,0.16), rgba(255,255,255,0) 28%, rgba(255,227,154,0.22) 52%, rgba(255,255,255,0) 76%, rgba(232,140,120,0.2));
+}
+.spent-today-twinkle i { text-shadow: 0 0 8px rgba(255,255,255,0.95), 0 0 16px rgba(255, 205, 140, 0.9); }
+.spent-today-twinkle i:nth-child(3) { color: #ffc9a8; }
+.spent-today-twinkle i:nth-child(5) { color: #ffe29a; }
+.spent-today-twinkle i:nth-child(8) { color: #ffd9a0; }
+.spent-today-twinkle i:nth-child(10) { color: #ffc9a8; }
+.spent-today-twinkle i:nth-child(11) { color: #ffe29a; }
+.spent-today-particles i:nth-child(1) { background: #ffe29a; }
+.spent-today-particles i:nth-child(2) { background: #ffc9a8; }
+.spent-today-particles i:nth-child(4) { background: #e8b06a; }
+.spent-today-particles i:nth-child(5) { background: #fff3d6; }
+.spent-today-particles i:nth-child(6) { background: #f0a080; }
+.spent-today-particles i:nth-child(8) { background: #ffd9a0; }
+.spent-today-particles i:nth-child(9) { background: #ffc9a8; }
+.spent-today-particles i:nth-child(10) { background: #ffe29a; }
+@keyframes spent-today-ring-pulse {
+  0% { border-color: rgba(255, 227, 154, 0.95); box-shadow: inset 0 0 18px rgba(255,227,154,0.55), 0 0 22px rgba(217,154,78,0.6); }
+  33% { border-color: rgba(255, 201, 168, 0.95); box-shadow: inset 0 0 18px rgba(232,140,120,0.55), 0 0 22px rgba(196,106,69,0.6); }
+  66% { border-color: rgba(232, 176, 106, 0.95); box-shadow: inset 0 0 18px rgba(217,154,78,0.6), 0 0 24px rgba(168,91,50,0.65); }
+  100% { border-color: rgba(255, 227, 154, 0.95); box-shadow: inset 0 0 18px rgba(255,227,154,0.55), 0 0 22px rgba(217,154,78,0.6); }
+}
+@keyframes spent-today-amount-glow {
+  from { transform: scale(1); text-shadow: 0 6px 22px rgba(43,26,18,0.4), 0 0 6px rgba(255,227,154,0.3); }
+  to { transform: scale(1.025); text-shadow: 0 6px 22px rgba(43,26,18,0.4), 0 0 22px rgba(255,205,140,0.9); }
+}
+.card.hero .spent-today-label {
+  background: linear-gradient(90deg, #fff, #ffe29a, #ffc9a8, #fff);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text;
+}
+.card.hero.spent-today-max .progress-bar {
+  background: linear-gradient(90deg, #ffe29a, #e8b06a, #f0a080, #fff3d6, #ffe29a);
+  background-size: 220% 100%;
+}
+.card.hero.spent-today-max .progress-bar.over {
+  background: linear-gradient(90deg, #ff9a7a, #e05a3a, #ffc9a8, #ff9a7a);
+  background-size: 220% 100%;
+}
+.card.hero .over-text { color: #ffe0d1; }
+.card.hero .notice.error { background: rgba(255, 250, 242, 0.95); }

@@ -170,12 +170,12 @@ function UserManual() {
           className="manual-overlay"
           role="dialog" aria-modal="true" aria-label="User manual"
           onClick={() => setOpen(false)}
-          style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(24,16,48,0.62)', overflowY: 'auto', padding: '18px 12px 40px' }}
+          style={{ position: 'fixed', inset: 0, zIndex: 70, background: 'rgba(43,26,18,0.62)', overflowY: 'auto', padding: '18px 12px 40px' }}
         >
           <div
             className="manual-panel"
             onClick={(e) => e.stopPropagation()}
-            style={{ maxWidth: 520, margin: '0 auto', background: '#fff', borderRadius: 20, padding: 20, animation: 'manualPop .35s ease' }}
+            style={{ maxWidth: 520, margin: '0 auto', background: '#fffaf2', borderRadius: 20, padding: 20, animation: 'manualPop .35s ease' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
               <h2 style={{ margin: 0 }}>📖 User Manual</h2>
@@ -184,7 +184,7 @@ function UserManual() {
             <p className="muted small">Simple steps. Watch the sample video, then read below.</p>
 
             {/* Sample video: animated in-app demo, works offline */}
-            <div aria-label="Sample video" style={{ background: 'linear-gradient(160deg,#241b3a,#6d4bd8)', borderRadius: 16, padding: '18px 16px', color: '#fff', textAlign: 'center' }}>
+            <div aria-label="Sample video" style={{ background: 'linear-gradient(160deg,#3b2a1e,#b7793f)', borderRadius: 16, padding: '18px 16px', color: '#fff', textAlign: 'center' }}>
               <div style={{ fontSize: '0.8rem', letterSpacing: 1, opacity: 0.85 }}>▶ SAMPLE VIDEO</div>
               <div key={step} style={{ animation: 'manualPop .45s ease', minHeight: 150, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }}>
                 <div style={{ fontSize: '3rem', animation: 'manualFloat 2s ease-in-out infinite' }}>{current.icon}</div>
