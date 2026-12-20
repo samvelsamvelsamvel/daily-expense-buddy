@@ -1500,3 +1500,15 @@ body {
 @media (prefers-reduced-motion: reduce) {
   .app-opening { display: none !important; }
 }
+
+/* --- Auth security UX: show/hide password + password hint --- */
+.password-wrap { position: relative; display: block; }
+.password-wrap input { width: 100%; box-sizing: border-box; padding-right: 64px; }
+.password-toggle {
+  position: absolute; right: 8px; top: 50%; transform: translateY(-50%);
+  border: none; background: rgba(160, 110, 60, 0.14); color: #7a4a21;
+  font-size: 0.8rem; font-weight: 700; padding: 6px 10px; border-radius: 999px;
+  cursor: pointer; min-height: 32px;
+}
+.password-toggle:active { transform: translateY(-50%) scale(0.96); }
+.password-hint { display: block; margin-top: 6px; font-size: 0.82rem; color: #7a6653; }

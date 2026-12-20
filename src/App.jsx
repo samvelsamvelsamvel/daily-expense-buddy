@@ -344,6 +344,60 @@ function SetupScreen() {
   );
 }
 
+// After Google/email-link login, Supabase returns to this page with a
+// one-time ?code=... (PKCE) or tokens in the URL. Once the session is
+// established, remove those parameters so they don't linger in the
+// address bar, browser history, or a copied/shared link.
+function cleanAuthParamsFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    const authParams = ['code', 'access_token', 'refresh_token', 'expires_in', 'expires_at', 'token_type', 'type', 'error', 'error_code', 'error_description'];
+    let changed = false;
+    for (const key of authParams) {
+      if (url.searchParams.has(key)) { url.searchParams.delete(key); changed = true; }
+    }
+    if (url.hash && /access_token|refresh_token|error/.test(url.hash)) {
+      url.hash = '';
+      changed = true;
+    }
+    if (changed) window.history.replaceState({}, '', url.pathname + url.search + url.hash);
+  } catch {
+    // Non-fatal: the session still works even if the URL cannot be cleaned.
+  }
+}
+
+// Turn Supabase auth errors into safe, friendly messages. Raw errors can
+// reveal whether an email is already registered (user enumeration), so
+// they are never shown to the user directly.
+function safeAuthError(err, mode) {
+  const raw = String(err?.message || '').toLowerCase();
+  const code = String(err?.code || '').toLowerCase();
+  if (raw.includes('invalid login credentials') || code === 'invalid_credentials') {
+    return 'Email or password is wrong. Please check and try again.';
+  }
+  if (raw.includes('email not confirmed') || code === 'email_not_confirmed') {
+    return 'Please confirm your email first — check your inbox for the confirmation link, then sign in.';
+  }
+  if (raw.includes('already registered') || raw.includes('already exists') || code === 'user_already_exists') {
+    return 'Could not create the account. If you already have an account, tap Sign in instead — or continue with Google.';
+  }
+  if (raw.includes('password') && (raw.includes('weak') || raw.includes('short') || raw.includes('least'))) {
+    return 'Password is too weak. Use 8+ characters with letters and a number.';
+  }
+  if (raw.includes('rate limit') || raw.includes('too many') || err?.status === 429) {
+    return 'Too many tries. Please wait a little and try again.';
+  }
+  if (raw.includes('fetch') || raw.includes('network')) {
+    return 'Network problem. Please check your internet and try again.';
+  }
+  if (raw.includes('invalid email') || raw.includes('unable to validate email')) {
+    return 'That email looks incorrect. Please check it and try again.';
+  }
+  return mode === 'signup'
+    ? 'Could not create the account. Please check your details and try again.'
+    : 'Could not sign in. Please check your details and try again.';
+}
+
 function ExpenseBuddy() {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
@@ -352,10 +406,12 @@ function ExpenseBuddy() {
     supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user ?? null);
       setAuthLoading(false);
+      cleanAuthParamsFromUrl();
     });
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, session) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       setUser(session?.user ?? null);
       setAuthLoading(false);
+      if (event === 'SIGNED_IN' || event === 'INITIAL_SESSION') cleanAuthParamsFromUrl();
     });
     return () => listener.subscription.unsubscribe();
   }, []);
@@ -382,6 +438,46 @@ function AuthScreen() {
   const [error, setError] = useState('');
   // Which way the form slides when switching Sign in <-> Create account.
   const [slideDir, setSlideDir] = useState('none');
+  const [showPassword, setShowPassword] = useState(false);
+  // Gentle client-side cooldown after repeated failed sign-ins.
+  // (Real rate limiting is enforced server-side by Supabase; this only
+  // slows down guessing in this browser and gives clear feedback.)
+  const [failedAttempts, setFailedAttempts] = useState(() => {
+    try { return Number(sessionStorage.getItem('auth-failed-attempts')) || 0; } catch { return 0; }
+  });
+  const [cooldownUntil, setCooldownUntil] = useState(() => {
+    try { return Number(sessionStorage.getItem('auth-cooldown-until')) || 0; } catch { return 0; }
+  });
+  const [nowTick, setNowTick] = useState(Date.now());
+  const cooldownSeconds = Math.max(0, Math.ceil((cooldownUntil - nowTick) / 1000));
+
+  useEffect(() => {
+    if (cooldownSeconds <= 0) return undefined;
+    const timer = setInterval(() => setNowTick(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, [cooldownSeconds > 0]);
+
+  function registerFailedAttempt() {
+    const attempts = failedAttempts + 1;
+    setFailedAttempts(attempts);
+    try { sessionStorage.setItem('auth-failed-attempts', String(attempts)); } catch { /* ignore */ }
+    if (attempts >= 3) {
+      const waitSeconds = Math.min(60, 15 * 2 ** (attempts - 3));
+      const until = Date.now() + waitSeconds * 1000;
+      setCooldownUntil(until);
+      setNowTick(Date.now());
+      try { sessionStorage.setItem('auth-cooldown-until', String(until)); } catch { /* ignore */ }
+    }
+  }
+
+  function clearFailedAttempts() {
+    setFailedAttempts(0);
+    setCooldownUntil(0);
+    try {
+      sessionStorage.removeItem('auth-failed-attempts');
+      sessionStorage.removeItem('auth-cooldown-until');
+    } catch { /* ignore */ }
+  }
 
   function switchMode(next) {
     if (next === mode) return;
@@ -408,33 +504,52 @@ function AuthScreen() {
 
   async function handleSubmit(e) {
     e.preventDefault();
+    if (cooldownSeconds > 0) {
+      setError(`Too many wrong tries. Please wait ${cooldownSeconds} seconds and try again.`);
+      return;
+    }
+    const cleanEmail = email.trim().toLowerCase();
+    if (mode === 'signup') {
+      // Stronger passwords for NEW accounts only; existing users with
+      // older shorter passwords can still sign in as before.
+      if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+        setError('Password is too weak. Use 8+ characters with letters and a number.');
+        return;
+      }
+    }
     setBusy(true);
     setMessage('');
     setError('');
     try {
       if (mode === 'signup') {
         const { data, error: signUpError } = await supabase.auth.signUp({
-          email: email.trim(),
+          email: cleanEmail,
           password,
+          options: { emailRedirectTo: window.location.origin },
         });
         if (signUpError) throw signUpError;
+        clearFailedAttempts();
         if (!data.session) {
-          // Email confirmation is turned on in Supabase.
+          // Email confirmation is turned on in Supabase. Wording stays
+          // neutral so it never confirms whether the email was new.
           setMessage(
-            'Account created! Please check your email and tap the confirmation link, then come back and sign in.',
+            'Almost done! If this email is new, we sent a confirmation link — check your inbox, tap the link, then come back and sign in.',
           );
           switchMode('signin');
         }
         // If a session came back, onAuthStateChange takes us to Home.
       } else {
         const { error: signInError } = await supabase.auth.signInWithPassword({
-          email: email.trim(),
+          email: cleanEmail,
           password,
         });
         if (signInError) throw signInError;
+        clearFailedAttempts();
       }
+      setPassword('');
     } catch (err) {
-      setError(err.message || 'Something went wrong. Please try again.');
+      if (mode === 'signin') registerFailedAttempt();
+      setError(safeAuthError(err, mode));
     } finally {
       setBusy(false);
     }
@@ -510,8 +625,11 @@ function AuthScreen() {
             <span className="auth-field-label"><span aria-hidden="true">✉️</span> Email</span>
             <input
               type="email"
+              name="email"
               required
               autoComplete="email"
+              autoCapitalize="none"
+              spellCheck="false"
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="you@example.com"
@@ -519,21 +637,41 @@ function AuthScreen() {
           </label>
           <label>
             <span className="auth-field-label"><span aria-hidden="true">🔒</span> Password</span>
-            <input
-              type="password"
-              required
-              minLength={6}
-              autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="At least 6 characters"
-            />
+            <span className="password-wrap">
+              <input
+                type={showPassword ? 'text' : 'password'}
+                name="password"
+                required
+                minLength={mode === 'signup' ? 8 : undefined}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'signup' ? '8+ characters, letters + number' : 'Your password'}
+              />
+              <button
+                type="button"
+                className="password-toggle"
+                onClick={() => setShowPassword((v) => !v)}
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-pressed={showPassword}
+              >
+                {showPassword ? 'Hide' : 'Show'}
+              </button>
+            </span>
+            {mode === 'signup' && (
+              <span className="password-hint">Use 8+ characters with letters and a number. Never share your password with anyone.</span>
+            )}
           </label>
+          {cooldownSeconds > 0 && (
+            <p className="notice error notice-enter" role="alert">
+              Too many wrong tries. Please wait {cooldownSeconds} seconds and try again.
+            </p>
+          )}
           {message && <p className="notice success notice-enter" role="status">{message}</p>}
           {error && <p className="notice error notice-enter" role="alert">{error}</p>}
-          <button type="submit" className={busy ? 'primary auth-submit busy' : 'primary auth-submit'} disabled={busy} aria-busy={busy}>
+          <button type="submit" className={busy ? 'primary auth-submit busy' : 'primary auth-submit'} disabled={busy || cooldownSeconds > 0} aria-busy={busy}>
             {busy && <span className="spinner spinner-light" aria-hidden="true" />}
-            <span>{busy ? 'Please wait…' : mode === 'signup' ? 'Create my account' : 'Sign in'}</span>
+            <span>{busy ? 'Please wait…' : cooldownSeconds > 0 ? `Wait ${cooldownSeconds}s…` : mode === 'signup' ? 'Create my account' : 'Sign in'}</span>
           </button>
         </form>
 
@@ -762,7 +900,7 @@ function HomeScreen({ user }) {
     <main className="shell home-enter">
       <header key="topbar" className="topbar home-rise" style={{ animationDelay: '0s' }}>
         <h1>💸 Daily Expense Buddy</h1>
-        <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>
+        <button type="button" className="ghost" onClick={() => supabase.auth.signOut({ scope: 'global' })}>
           Sign out
         </button>
       </header>
