@@ -243,7 +243,7 @@ function ExpenseBuddy() {
   if (authLoading) {
     return (
       <main className="shell">
-        <p className="center muted">Loading…</p>
+        <p className="center muted loading-pulse"><span className="spinner" aria-hidden="true" /> Loading…</p>
       </main>
     );
   }
@@ -295,8 +295,8 @@ function AuthScreen() {
   }
 
   return (
-    <main className="shell">
-      <section className="card auth">
+    <main className="shell auth-shell">
+      <section className="card auth auth-enter">
         <h1>💸 Daily Expense Buddy</h1>
         <p className="muted">
           Track your small daily expenses. Your data is private — only you can see it.
@@ -320,7 +320,7 @@ function AuthScreen() {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit}>
+        <form key={mode} className="auth-form" onSubmit={handleSubmit}>
           <label>
             Email
             <input
@@ -344,10 +344,11 @@ function AuthScreen() {
               placeholder="At least 6 characters"
             />
           </label>
-          {message && <p className="notice success">{message}</p>}
-          {error && <p className="notice error">{error}</p>}
-          <button type="submit" className="primary" disabled={busy}>
-            {busy ? 'Please wait…' : mode === 'signup' ? 'Create my account' : 'Sign in'}
+          {message && <p className="notice success notice-enter" role="status">{message}</p>}
+          {error && <p className="notice error notice-enter" role="alert">{error}</p>}
+          <button type="submit" className={busy ? 'primary auth-submit busy' : 'primary auth-submit'} disabled={busy} aria-busy={busy}>
+            {busy && <span className="spinner spinner-light" aria-hidden="true" />}
+            <span>{busy ? 'Please wait…' : mode === 'signup' ? 'Create my account' : 'Sign in'}</span>
           </button>
         </form>
       </section>
@@ -525,7 +526,7 @@ function HomeScreen({ user }) {
   }
 
   return (
-    <main className="shell">
+    <main className="shell home-enter">
       <header className="topbar">
         <h1>💸 Daily Expense Buddy</h1>
         <button type="button" className="ghost" onClick={() => supabase.auth.signOut()}>
