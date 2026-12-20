@@ -260,19 +260,8 @@ function AuthScreen() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
-  // Reel-style intro splash: plays once when the auth screen first mounts,
-  // never blocks taps (pointer-events: none in CSS), then unmounts.
-  const [showSplash, setShowSplash] = useState(
-    () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-  );
   // Which way the form slides when switching Sign in <-> Create account.
   const [slideDir, setSlideDir] = useState('none');
-
-  useEffect(() => {
-    if (!showSplash) return undefined;
-    const t = setTimeout(() => setShowSplash(false), 1000);
-    return () => clearTimeout(t);
-  }, [showSplash]);
 
   function switchMode(next) {
     if (next === mode) return;
@@ -332,23 +321,26 @@ function AuthScreen() {
   }
 
   return (
-    <main className="shell auth-shell">
-      {showSplash && (
-        <div className="reel-splash" aria-hidden="true">
-          <div className="reel-splash-logo">💸</div>
-          <div className="reel-splash-name">Daily Expense Buddy</div>
+    <main className={`shell auth-shell auth-mode-${mode}`}>
+      {/* Hero: deep navy-purple with flowing colour waves, like a premium
+          finance app. The white sheet below rises over it on load. */}
+      <section className="auth-hero">
+        <AuthWaves />
+        <div className="auth-brand">
+          <span className="auth-brand-logo" aria-hidden="true">💸</span>
+          <span className="auth-brand-name">Daily Expense Buddy</span>
         </div>
-      )}
-      <section className="card auth auth-enter">
-        <div className="auth-logo-badge" aria-hidden="true">💸</div>
-        <p key={mode} className={`auth-welcome auth-welcome-${slideDir}`}>
-          {mode === 'signup' ? 'Start tracking today ✨' : 'Welcome back 👋'}
-        </p>
-        <h1>💸 Daily Expense Buddy</h1>
-        <p className="muted">
-          Track your small daily expenses. Your data is private — only you can see it.
-        </p>
-        <InstallButton />
+        <div key={mode} className={`auth-hero-text auth-hero-text-${slideDir}`}>
+          <h1>{mode === 'signup' ? 'Start tracking' : 'Welcome back'}</h1>
+          <p>
+            {mode === 'signup'
+              ? 'One free account for every rupee. Your data stays private — only you can see it.'
+              : 'Track small expenses, save big. Your data is private — only you can see it.'}
+          </p>
+        </div>
+      </section>
+
+      <section className="auth-sheet auth">
 
         <button
           type="button"
@@ -395,7 +387,7 @@ function AuthScreen() {
 
         <form key={mode} className={`auth-form form-slide-${slideDir}`} onSubmit={handleSubmit}>
           <label>
-            Email
+            <span className="auth-field-label"><span aria-hidden="true">✉️</span> Email</span>
             <input
               type="email"
               required
@@ -406,7 +398,7 @@ function AuthScreen() {
             />
           </label>
           <label>
-            Password
+            <span className="auth-field-label"><span aria-hidden="true">🔒</span> Password</span>
             <input
               type="password"
               required
@@ -424,8 +416,35 @@ function AuthScreen() {
             <span>{busy ? 'Please wait…' : mode === 'signup' ? 'Create my account' : 'Sign in'}</span>
           </button>
         </form>
+
+        <div className="auth-install">
+          <InstallButton />
+        </div>
       </section>
     </main>
+  );
+}
+
+// Layered flowing waves for the auth hero. Each ribbon sweeps in on load
+// (wrapper) then drifts slowly forever (inner SVG) — transform only,
+// so it stays smooth on mobile Safari.
+function AuthWaves() {
+  const ribbons = [
+    'M-20,6 C70,86 210,18 420,84 L420,132 C230,66 84,138 -20,58 Z',
+    'M-20,34 C80,112 220,46 420,110 L420,156 C240,92 92,164 -20,86 Z',
+    'M-20,62 C90,138 230,74 420,136 L420,180 C250,118 100,190 -20,114 Z',
+    'M-20,90 C100,162 240,102 420,162 L420,204 C260,144 108,214 -20,142 Z',
+  ];
+  return (
+    <div className="auth-waves" aria-hidden="true">
+      {ribbons.map((d, i) => (
+        <div key={d} className={`auth-wave auth-wave-${i + 1}`}>
+          <svg viewBox="0 0 400 220" preserveAspectRatio="none" focusable="false">
+            <path d={d} />
+          </svg>
+        </div>
+      ))}
+    </div>
   );
 }
 
