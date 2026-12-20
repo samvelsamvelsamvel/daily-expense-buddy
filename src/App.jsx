@@ -365,6 +365,7 @@ function HomeScreen({ user }) {
   const [goal, setGoal] = useState({ name: '', amount: 0, saved: 0 });
   const [editingGoal, setEditingGoal] = useState(false);
   const [expandedDay, setExpandedDay] = useState(null);
+  const [reportOpen, setReportOpen] = useState(true);
 
   async function loadData() {
     setLoading(true);
@@ -465,22 +466,21 @@ function HomeScreen({ user }) {
     return [...groups.entries()];
   }, [expenses]);
 
-  // Daily report: every day the user has expenses, recent first.
-  const dailyReports = useMemo(() => grouped
-    .filter(([date]) => /^\d{4}-\d{2}-\d{2}$/.test(String(date || '')))
-    .map(([date, items]) => {
+  // Daily report: last 7 days, today first. Tap a day to see its expenses.
+  const dailyReports = useMemo(() => {
+    const byDate = new Map(grouped);
+    return Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(); d.setDate(d.getDate() - i);
+      const date = toLocalDateString(d);
+      const items = byDate.get(date) || [];
       const total = items.reduce((sum, x) => sum + Number(x.amount), 0);
-      const byCategory = {};
-      for (const x of items) byCategory[x.category] = (byCategory[x.category] || 0) + Number(x.amount);
-      const breakdown = Object.entries(byCategory).sort((a, b) => b[1] - a[1]);
-      const d = new Date(`${date}T00:00:00`);
       return {
-        date, items, total, breakdown,
+        date, items, total,
         weekday: d.toLocaleDateString('en-IN', { weekday: 'long' }),
         dateLabel: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
       };
-    })
-    .sort((a, b) => b.date.localeCompare(a.date)), [grouped]);
+    });
+  }, [grouped]);
   const maxDayTotal = Math.max(...dailyReports.map((r) => r.total), 1);
 
   const remaining = dailyLimit - todayTotal;
@@ -613,11 +613,14 @@ function HomeScreen({ user }) {
       </section>
 
       <section className="card">
-        <div className="row-between"><h2>📅 Daily report</h2><strong>{dailyReports.length} {dailyReports.length === 1 ? 'day' : 'days'}</strong></div>
-        <p className="muted small">All your days, recent first. Tap a day to see category details.</p>
-        {loading ? <p className="muted">Loading…</p> : dailyReports.length === 0 ? (
-          <p className="muted">No expenses yet — your daily report will appear here.</p>
-        ) : dailyReports.map((report) => {
+        <button type="button" className="daily-report-toggle" aria-expanded={reportOpen}
+          onClick={() => setReportOpen(!reportOpen)}>
+          <span>📅 Daily report</span>
+          <span>{reportOpen ? 'Close ▾' : 'Open ▸'}</span>
+        </button>
+        {reportOpen && (<>
+        <p className="muted small">Last 7 days. Tap any day — like Tuesday — to see that day&apos;s expenses.</p>
+        {loading ? <p className="muted">Loading…</p> : dailyReports.map((report) => {
           const open = expandedDay === report.date;
           return (
             <div className="daily-report" key={report.date}>
@@ -632,12 +635,15 @@ function HomeScreen({ user }) {
               <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${(report.total / maxDayTotal) * 100}%` }} /></div>
               {open && (
                 <div className="daily-report-detail">
-                  {report.breakdown.map(([category, amount]) => (
-                    <div className="row-between daily-report-line" key={category}>
-                      <span>{categoryIcon(category)} {category}</span><span>{formatRupees(amount)}</span>
+                  {report.items.length === 0 ? (
+                    <p className="muted">No expenses on {report.weekday}.</p>
+                  ) : report.items.map((x) => (
+                    <div className="row-between daily-report-line" key={x.id}>
+                      <span>{categoryIcon(x.category)} {x.category}{x.note ? ` · ${x.note}` : ''}</span>
+                      <span>{formatRupees(x.amount)}</span>
                     </div>
                   ))}
-                  <p className="muted small">{report.total > dailyLimit
+                  <p className="muted small">Total {formatRupees(report.total)} · {report.total > dailyLimit
                     ? `${formatRupees(report.total - dailyLimit)} over your ${formatRupees(dailyLimit)} daily limit`
                     : `${formatRupees(dailyLimit - report.total)} under your ${formatRupees(dailyLimit)} daily limit`}</p>
                 </div>
@@ -645,6 +651,7 @@ function HomeScreen({ user }) {
             </div>
           );
         })}
+        </>)}
       </section>
 
       <section className="card">

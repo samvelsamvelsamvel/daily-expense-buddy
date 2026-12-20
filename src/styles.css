@@ -219,3 +219,11 @@ code {
 .daily-report-detail { padding: 10px 2px 2px; }
 .daily-report-line { padding: 4px 0; }
 .daily-report-detail p { margin: 8px 0 2px; }
+.daily-report-toggle {
+  width: 100%; display: flex; justify-content: space-between; align-items: center;
+  gap: 12px; background: var(--bg); border: 1px solid var(--border); border-radius: 14px;
+  padding: 14px 16px; font-size: 1.1rem; font-weight: 700; color: var(--text);
+  cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.daily-report-head { min-height: 48px; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.daily-report-detail { background: var(--bg); border-radius: 12px; padding: 10px 12px; margin-top: 8px; }
