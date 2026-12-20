@@ -1,11 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { supabase, isSupabaseConfigured } from './supabaseClient.js';
+import { LANGUAGES, LANGUAGE_STORAGE_KEY, detectLanguage, localeForLang, makeT } from './i18n.js';
 
 const DEFAULT_CATEGORIES = ['Food', 'Bus', 'Recharge', 'Fun', 'Other'];
 const CATEGORY_ICONS = { Food: '🍛', Bus: '🚌', Recharge: '📱', Fun: '🎉', Other: '🧾' };
 
 function categoryIcon(category) {
   return CATEGORY_ICONS[category] ?? '✨';
+}
+
+// Default categories translate; custom categories stay as user typed.
+function categoryLabel(category, t) {
+  const key = { Food: 'catFood', Bus: 'catBus', Recharge: 'catRecharge', Fun: 'catFun', Other: 'catOther' }[category];
+  return key && t ? t(key) : category;
 }
 
 // Clean a typed category name: trim, collapse spaces, Title Case words.
@@ -48,14 +55,120 @@ function startOfWeekString() {
   return toLocalDateString(monday);
 }
 
-function formatRupees(value) {
-  const n = Number(value) || 0;
-  return `₹${n.toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+
+// ---- Currency by country/language ----
+// Money is shown in each person's own currency, detected from the
+// browser locale/region (India ₹, USA $, UAE AED, ...). The choice is
+// remembered on this device only (localStorage, no database change).
+// Changing currency changes the symbol/formatting only — amounts are
+// never converted with exchange rates.
+const CURRENCIES = [
+  ['INR', '🇮🇳', 'Indian Rupee', 'IN', '₹'],
+  ['USD', '🇺🇸', 'US Dollar', 'US', '$'],
+  ['GBP', '🇬🇧', 'British Pound', 'GB', '£'],
+  ['EUR', '🇪🇺', 'Euro', 'DE', '€'],
+  ['AED', '🇦🇪', 'UAE Dirham', 'AE', 'د.إ'],
+  ['SAR', '🇸🇦', 'Saudi Riyal', 'SA', 'ر.س'],
+  ['QAR', '🇶🇦', 'Qatari Riyal', 'QA', 'ر.ق'],
+  ['KWD', '🇰🇼', 'Kuwaiti Dinar', 'KW', 'د.ك'],
+  ['SGD', '🇸🇬', 'Singapore Dollar', 'SG', 'S$'],
+  ['AUD', '🇦🇺', 'Australian Dollar', 'AU', 'A$'],
+  ['CAD', '🇨🇦', 'Canadian Dollar', 'CA', 'C$'],
+  ['NZD', '🇳🇿', 'New Zealand Dollar', 'NZ', 'NZ$'],
+  ['JPY', '🇯🇵', 'Japanese Yen', 'JP', '¥'],
+  ['KRW', '🇰🇷', 'South Korean Won', 'KR', '₩'],
+  ['CNY', '🇨🇳', 'Chinese Yuan', 'CN', '¥'],
+  ['CHF', '🇨🇭', 'Swiss Franc', 'CH', 'CHF'],
+  ['MYR', '🇲🇾', 'Malaysian Ringgit', 'MY', 'RM'],
+  ['THB', '🇹🇭', 'Thai Baht', 'TH', '฿'],
+  ['IDR', '🇮🇩', 'Indonesian Rupiah', 'ID', 'Rp'],
+  ['PHP', '🇵🇭', 'Philippine Peso', 'PH', '₱'],
+  ['BDT', '🇧🇩', 'Bangladeshi Taka', 'BD', '৳'],
+  ['PKR', '🇵🇰', 'Pakistani Rupee', 'PK', 'Rs'],
+  ['LKR', '🇱🇰', 'Sri Lankan Rupee', 'LK', 'Rs'],
+  ['NPR', '🇳🇵', 'Nepalese Rupee', 'NP', 'Rs'],
+  ['ZAR', '🇿🇦', 'South African Rand', 'ZA', 'R'],
+  ['BRL', '🇧🇷', 'Brazilian Real', 'BR', 'R$'],
+];
+const CURRENCY_CODES = new Set(CURRENCIES.map(([code]) => code));
+const REGION_CURRENCY = {
+  IN: 'INR', US: 'USD', GB: 'GBP', AE: 'AED', SG: 'SGD', AU: 'AUD',
+  CA: 'CAD', JP: 'JPY', DE: 'EUR', FR: 'EUR', ES: 'EUR', IT: 'EUR',
+  NL: 'EUR', IE: 'EUR', PT: 'EUR', AT: 'EUR', BE: 'EUR', FI: 'EUR',
+  GR: 'EUR', SA: 'SAR', QA: 'QAR', KW: 'KWD', MY: 'MYR', TH: 'THB',
+  ID: 'IDR', PH: 'PHP', BD: 'BDT', PK: 'PKR', LK: 'LKR', NP: 'NPR',
+  CH: 'CHF', NZ: 'NZD', ZA: 'ZAR', BR: 'BRL', KR: 'KRW', CN: 'CNY',
+};
+const LANGUAGE_CURRENCY = {
+  hi: 'INR', ta: 'INR', te: 'INR', kn: 'INR', ml: 'INR', mr: 'INR',
+  gu: 'INR', pa: 'INR', or: 'INR', as: 'INR', ur: 'PKR', si: 'LKR',
+  ne: 'NPR', ja: 'JPY', ko: 'KRW', zh: 'CNY', th: 'THB', id: 'IDR',
+  ms: 'MYR', de: 'EUR', fr: 'EUR', es: 'EUR', it: 'EUR', nl: 'EUR',
+};
+const CURRENCY_STORAGE_KEY = 'expense-buddy-currency';
+
+function detectCurrency() {
+  try {
+    const saved = window.localStorage.getItem(CURRENCY_STORAGE_KEY);
+    if (saved && CURRENCY_CODES.has(saved)) return saved;
+  } catch { /* private mode etc. — fall through to detection */ }
+  const languages = navigator.languages?.length ? navigator.languages : [navigator.language];
+  for (const tag of languages) {
+    if (!tag) continue;
+    try {
+      const region = new Intl.Locale(tag).region;
+      if (region && REGION_CURRENCY[region]) return REGION_CURRENCY[region];
+    } catch { /* ignore bad tags */ }
+  }
+  for (const tag of languages) {
+    const lang = String(tag || '').split('-')[0].toLowerCase();
+    if (LANGUAGE_CURRENCY[lang]) return LANGUAGE_CURRENCY[lang];
+  }
+  return 'INR';
 }
 
-// Smoothly counts between rupee values (today/week/month totals, remaining).
+function currencySymbol(code) {
+  return CURRENCIES.find(([c]) => c === code)?.[4] ?? code;
+}
+
+function currencyDigits(code) {
+  try {
+    return new Intl.NumberFormat('en', { style: 'currency', currency: code })
+      .resolvedOptions().maximumFractionDigits;
+  } catch { return 2; }
+}
+
+const moneyFormatters = new Map();
+function formatMoney(value, currency = 'INR', lang = 'en') {
+  const n = Number(value) || 0;
+  const code = CURRENCY_CODES.has(currency) ? currency : 'INR';
+  const region = CURRENCIES.find(([c]) => c === code)?.[3] ?? 'IN';
+  // App language + currency's home region: en-IN stays exactly as
+  // before for existing Indian users; ta-IN, es-US, de-DE etc. follow
+  // the person's language and nation.
+  const locale = `${lang}-${region}`;
+  const key = `${locale}|${code}`;
+  if (!moneyFormatters.has(key)) {
+    try {
+      moneyFormatters.set(key, new Intl.NumberFormat(locale, {
+        style: 'currency', currency: code,
+        minimumFractionDigits: 0,
+        maximumFractionDigits: currencyDigits(code),
+      }));
+    } catch {
+      moneyFormatters.set(key, new Intl.NumberFormat('en-IN', {
+        style: 'currency', currency: code,
+        minimumFractionDigits: 0, maximumFractionDigits: 2,
+      }));
+    }
+  }
+  return moneyFormatters.get(key).format(n);
+}
+
+
+// Smoothly counts between money values (today/week/month totals, remaining).
 // Instant when the user prefers reduced motion.
-function AnimatedRupees({ value }) {
+function AnimatedMoney({ value, currency = 'INR', lang = 'en' }) {
   const target = Number(value) || 0;
   const [display, setDisplay] = useState(0);
   const fromRef = useRef(0);
@@ -81,19 +194,20 @@ function AnimatedRupees({ value }) {
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [target]);
-  return <span className="animated-amount">{formatRupees(display)}</span>;
+  const shown = currencyDigits(currency) === 0 ? Math.round(display) : display;
+  return <span className="animated-amount">{formatMoney(shown, currency, lang)}</span>;
 }
 
-function friendlyDayLabel(dateString) {
+function friendlyDayLabel(dateString, t, locale = 'en-IN') {
   const today = toLocalDateString();
   const yesterday = toLocalDateString(new Date(Date.now() - 86400000));
-  if (dateString === today) return 'Today';
-  if (dateString === yesterday) return 'Yesterday';
+  if (dateString === today) return t ? t('today') : 'Today';
+  if (dateString === yesterday) return t ? t('yesterday') : 'Yesterday';
   const d = new Date(`${dateString}T00:00:00`);
-  return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+  return d.toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
 }
 
-function InstallButton() {
+function InstallButton({ t }) {
   const [prompt, setPrompt] = useState(null);
   const [installed, setInstalled] = useState(
     () => window.matchMedia?.('(display-mode: standalone)').matches || window.navigator.standalone === true,
@@ -112,7 +226,7 @@ function InstallButton() {
   if (!prompt) {
     const isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
     if (!isIos) return null;
-    return <p className="muted small">📲 Install: tap Share, then “Add to Home Screen”.</p>;
+    return <p className="muted small">{t ? t('installHint') : '📲 Install: tap Share, then “Add to Home Screen”.'}</p>;
   }
   return (
     <button
@@ -120,7 +234,7 @@ function InstallButton() {
       className="ghost"
       onClick={async () => { prompt.prompt(); await prompt.userChoice; setPrompt(null); }}
     >
-      📲 Install app
+      {t ? t('installApp') : '📲 Install app'}
     </button>
   );
 }
@@ -128,6 +242,7 @@ function InstallButton() {
 // ---- User manual with animated sample video (top-left) ----
 const MANUAL_STEPS = [
   { icon: '👋', title: 'Create account / Sign in', text: 'Tap “Continue with Google”, or use your email and a password. Your expenses are private — only you can see them.', demo: 'G Continue with Google  →  Sign in ✅' },
+  { icon: '🌍', title: 'Your currency', text: 'Money shows in your country currency automatically — India ₹, USA $, UAE AED. To change it, use the Currency picker on the home screen.', demo: 'India ₹  •  USA $  •  UAE AED 🌍' },
   { icon: '➕', title: 'Add an expense', text: 'Tap “+ Add expense”, type the amount, pick a category like Food or Bus, then tap Save.', demo: '₹50  🍛 Food  →  Save ✅' },
   { icon: '✨', title: 'New category', text: 'Pick “Other” and type a new name like Shopping. It is added to your category list automatically.', demo: 'Other → Shopping ✨ → added to list ✅' },
   { icon: '🎯', title: 'Daily limit', text: 'Tap “Change daily limit” and set your limit, for example ₹300. The app warns you near the limit.', demo: 'Spent ₹240 of ₹300  ⚠️ almost there' },
@@ -136,7 +251,7 @@ const MANUAL_STEPS = [
   { icon: '📲', title: 'Install on phone', text: 'In Safari tap Share → “Add to Home Screen”. On Android tap “Install app”.', demo: 'Share ⬆️ → Add to Home Screen 📲' },
 ];
 
-function UserManual() {
+function UserManual({ t }) {
   const [open, setOpen] = useState(false);
   const [step, setStep] = useState(0);
   const [playing, setPlaying] = useState(true);
@@ -162,7 +277,7 @@ function UserManual() {
       {/* In-flow top-left bar: sits above the heading, never overlaps the app name. */}
       <div className="manual-bar">
         <button type="button" className="manual-btn" aria-label="Open user manual" onClick={() => { setOpen(true); setPlaying(true); }}>
-          📖 Manual
+          📖 {t('manual')}
         </button>
       </div>
       {open && (
@@ -178,14 +293,14 @@ function UserManual() {
             style={{ maxWidth: 520, margin: '0 auto', background: '#fffaf2', borderRadius: 20, padding: 20, animation: 'manualPop .35s ease' }}
           >
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
-              <h2 style={{ margin: 0 }}>📖 User Manual</h2>
-              <button type="button" className="ghost" aria-label="Close manual" onClick={() => setOpen(false)}>✕ Close</button>
+              <h2 style={{ margin: 0 }}>📖 {t('userManual')}</h2>
+              <button type="button" className="ghost" aria-label="Close manual" onClick={() => setOpen(false)}>✕ {t('close')}</button>
             </div>
-            <p className="muted small">Simple steps. Watch the sample video, then read below.</p>
+            <p className="muted small">{t('manualIntro')}</p>
 
             {/* Sample video: animated in-app demo, works offline */}
             <div aria-label="Sample video" style={{ background: 'linear-gradient(160deg,#3b2a1e,#b7793f)', borderRadius: 16, padding: '18px 16px', color: '#fff', textAlign: 'center' }}>
-              <div style={{ fontSize: '0.8rem', letterSpacing: 1, opacity: 0.85 }}>▶ SAMPLE VIDEO</div>
+              <div style={{ fontSize: '0.8rem', letterSpacing: 1, opacity: 0.85 }}>▶ {t('sampleVideo')}</div>
               <div key={step} style={{ animation: 'manualPop .45s ease', minHeight: 150, display: 'flex', flexDirection: 'column', justifyContent: 'center', gap: 8 }}>
                 <div style={{ fontSize: '3rem', animation: 'manualFloat 2s ease-in-out infinite' }}>{current.icon}</div>
                 <div style={{ fontWeight: 800, fontSize: '1.15rem' }}>{step + 1}. {current.title}</div>
@@ -200,11 +315,11 @@ function UserManual() {
               </div>
               <div style={{ display: 'flex', justifyContent: 'center', gap: 8 }}>
                 <button type="button" className="ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }}
-                  onClick={() => { setStep((step - 1 + MANUAL_STEPS.length) % MANUAL_STEPS.length); setPlaying(false); }}>⏮ Prev</button>
+                  onClick={() => { setStep((step - 1 + MANUAL_STEPS.length) % MANUAL_STEPS.length); setPlaying(false); }}>⏮ {t('prev')}</button>
                 <button type="button" className="ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }}
-                  onClick={() => setPlaying(!playing)}>{playing ? '⏸ Pause' : '▶ Play'}</button>
+                  onClick={() => setPlaying(!playing)}>{playing ? `⏸ ${t('pause')}` : `▶ ${t('play')}`}</button>
                 <button type="button" className="ghost" style={{ color: '#fff', borderColor: 'rgba(255,255,255,0.5)' }}
-                  onClick={() => { setStep((step + 1) % MANUAL_STEPS.length); setPlaying(false); }}>Next ⏭</button>
+                  onClick={() => { setStep((step + 1) % MANUAL_STEPS.length); setPlaying(false); }}>{t('next')} ⏭</button>
               </div>
             </div>
 
@@ -215,8 +330,8 @@ function UserManual() {
                 </li>
               ))}
             </ol>
-            <p className="muted small">Tip: tap any expense to edit or delete it. Your data stays private to your account. 🎀</p>
-            <button type="button" className="primary" onClick={() => setOpen(false)}>Got it ✅</button>
+            <p className="muted small">{t('manualTip')}</p>
+            <button type="button" className="primary" onClick={() => setOpen(false)}>{t('gotIt')} ✅</button>
           </div>
         </div>
       )}
@@ -240,7 +355,7 @@ const SPLASH_COINS = [
   [22, 1.5, 16], [76, 1.85, 18], [40, 2.15, 13], [62, 2.45, 15],
 ];
 
-function OpeningSplash({ phase, onSkip }) {
+function OpeningSplash({ phase, onSkip, t }) {
   if (phase === 'gone') return null;
   return (
     <div
@@ -276,15 +391,21 @@ function OpeningSplash({ phase, onSkip }) {
           <span style={{ animationDelay: '0.48s' }}>Expense</span>{' '}
           <span style={{ animationDelay: '0.61s' }}>Buddy</span>
         </div>
-        <p className="app-opening-tagline">Track small. Save big. 🎀</p>
+        <p className="app-opening-tagline">{t ? t('tagline') : 'Track small. Save big. 🎀'}</p>
         <div className="app-opening-progress"><span /></div>
-        <p className="app-opening-skip">Tap to skip</p>
+        <p className="app-opening-skip">{t ? t('tapSkip') : 'Tap to skip'}</p>
       </div>
     </div>
   );
 }
 
 export default function App() {
+  const [lang, setLang] = useState(detectLanguage);
+  const t = makeT(lang);
+  useEffect(() => {
+    try { window.localStorage.setItem(LANGUAGE_STORAGE_KEY, lang); } catch { /* ignore */ }
+    document.documentElement.lang = localeForLang(lang);
+  }, [lang]);
   const [splashPhase, setSplashPhase] = useState(() => (
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'gone' : 'show'
   ));
@@ -308,15 +429,15 @@ export default function App() {
     return (
       <>
         <SetupScreen />
-        <OpeningSplash phase={splashPhase} onSkip={skipSplash} />
+        <OpeningSplash phase={splashPhase} onSkip={skipSplash} t={t} />
       </>
     );
   }
   return (
     <>
-      <UserManual />
-      <ExpenseBuddy />
-      <OpeningSplash phase={splashPhase} onSkip={skipSplash} />
+      <UserManual t={t} />
+      <ExpenseBuddy lang={lang} setLang={setLang} t={t} />
+      <OpeningSplash phase={splashPhase} onSkip={skipSplash} t={t} />
     </>
   );
 }
@@ -369,36 +490,34 @@ function cleanAuthParamsFromUrl() {
 // Turn Supabase auth errors into safe, friendly messages. Raw errors can
 // reveal whether an email is already registered (user enumeration), so
 // they are never shown to the user directly.
-function safeAuthError(err, mode) {
+function safeAuthError(err, mode, t) {
   const raw = String(err?.message || '').toLowerCase();
   const code = String(err?.code || '').toLowerCase();
   if (raw.includes('invalid login credentials') || code === 'invalid_credentials') {
-    return 'Email or password is wrong. Please check and try again.';
+    return t('errWrong');
   }
   if (raw.includes('email not confirmed') || code === 'email_not_confirmed') {
-    return 'Please confirm your email first — check your inbox for the confirmation link, then sign in.';
+    return t('errConfirm');
   }
   if (raw.includes('already registered') || raw.includes('already exists') || code === 'user_already_exists') {
-    return 'Could not create the account. If you already have an account, tap Sign in instead — or continue with Google.';
+    return t('errExists');
   }
   if (raw.includes('password') && (raw.includes('weak') || raw.includes('short') || raw.includes('least'))) {
-    return 'Password is too weak. Use 8+ characters with letters and a number.';
+    return t('weakPassword');
   }
   if (raw.includes('rate limit') || raw.includes('too many') || err?.status === 429) {
-    return 'Too many tries. Please wait a little and try again.';
+    return t('errRate');
   }
   if (raw.includes('fetch') || raw.includes('network')) {
-    return 'Network problem. Please check your internet and try again.';
+    return t('errNetwork');
   }
   if (raw.includes('invalid email') || raw.includes('unable to validate email')) {
-    return 'That email looks incorrect. Please check it and try again.';
+    return t('errEmail');
   }
-  return mode === 'signup'
-    ? 'Could not create the account. Please check your details and try again.'
-    : 'Could not sign in. Please check your details and try again.';
+  return mode === 'signup' ? t('errSignup') : t('errSignin');
 }
 
-function ExpenseBuddy() {
+function ExpenseBuddy({ lang, setLang, t }) {
   const [user, setUser] = useState(null);
   const [authLoading, setAuthLoading] = useState(true);
 
@@ -419,16 +538,16 @@ function ExpenseBuddy() {
   if (authLoading) {
     return (
       <main className="shell">
-        <p className="center muted loading-pulse"><span className="spinner" aria-hidden="true" /> Loading…</p>
+        <p className="center muted loading-pulse"><span className="spinner" aria-hidden="true" /> {t('loading')}</p>
       </main>
     );
   }
 
-  if (!user) return <AuthScreen />;
-  return <HomeScreen user={user} />;
+  if (!user) return <AuthScreen lang={lang} setLang={setLang} t={t} />;
+  return <HomeScreen user={user} lang={lang} setLang={setLang} t={t} />;
 }
 
-function AuthScreen() {
+function AuthScreen({ lang, setLang, t }) {
   const [mode, setMode] = useState('signin'); // 'signin' | 'signup'
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -497,7 +616,7 @@ function AuthScreen() {
       if (googleError) throw googleError;
       // Browser redirects to Google, then back here signed in.
     } catch (err) {
-      setError('Google sign-in is not ready yet. Please use email sign-in for now.');
+      setError(t('googleNotReady'));
       setGoogleBusy(false);
     }
   }
@@ -505,7 +624,7 @@ function AuthScreen() {
   async function handleSubmit(e) {
     e.preventDefault();
     if (cooldownSeconds > 0) {
-      setError(`Too many wrong tries. Please wait ${cooldownSeconds} seconds and try again.`);
+      setError(t('tooManyTries', { s: cooldownSeconds }));
       return;
     }
     const cleanEmail = email.trim().toLowerCase();
@@ -513,7 +632,7 @@ function AuthScreen() {
       // Stronger passwords for NEW accounts only; existing users with
       // older shorter passwords can still sign in as before.
       if (password.length < 8 || !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
-        setError('Password is too weak. Use 8+ characters with letters and a number.');
+        setError(t('weakPassword'));
         return;
       }
     }
@@ -532,9 +651,7 @@ function AuthScreen() {
         if (!data.session) {
           // Email confirmation is turned on in Supabase. Wording stays
           // neutral so it never confirms whether the email was new.
-          setMessage(
-            'Almost done! If this email is new, we sent a confirmation link — check your inbox, tap the link, then come back and sign in.',
-          );
+          setMessage(t('confirmEmailMsg'));
           switchMode('signin');
         }
         // If a session came back, onAuthStateChange takes us to Home.
@@ -549,7 +666,7 @@ function AuthScreen() {
       setPassword('');
     } catch (err) {
       if (mode === 'signin') registerFailedAttempt();
-      setError(safeAuthError(err, mode));
+      setError(safeAuthError(err, mode, t));
     } finally {
       setBusy(false);
     }
@@ -566,16 +683,28 @@ function AuthScreen() {
           <span className="auth-brand-name">Daily Expense Buddy</span>
         </div>
         <div key={mode} className={`auth-hero-text auth-hero-text-${slideDir}`}>
-          <h1>{mode === 'signup' ? 'Start tracking' : 'Welcome back'}</h1>
+          <h1>{mode === 'signup' ? t('startTracking') : t('welcomeBack')}</h1>
           <p>
-            {mode === 'signup'
-              ? 'One free account for every rupee. Your data stays private — only you can see it.'
-              : 'Track small expenses, save big. Your data is private — only you can see it.'}
+            {mode === 'signup' ? t('heroSignup') : t('heroSignin')}
           </p>
         </div>
       </section>
 
       <section className="auth-sheet auth">
+        <div className="auth-lang-row">
+          <label htmlFor="auth-language-select">🌐 {t('language')}</label>
+          <select
+            id="auth-language-select"
+            className="currency-select"
+            value={lang}
+            onChange={(e) => setLang(e.target.value)}
+            aria-label={t('chooseLanguage')}
+          >
+            {LANGUAGES.map(([code, name]) => (
+              <option key={code} value={code}>{name}</option>
+            ))}
+          </select>
+        </div>
 
         <button
           type="button"
@@ -594,9 +723,9 @@ function AuthScreen() {
               <path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z" />
             </svg>
           )}
-          <span>{googleBusy ? 'Opening Google…' : 'Continue with Google'}</span>
+          <span>{googleBusy ? t('openingGoogle') : t('continueGoogle')}</span>
         </button>
-        <div className="auth-divider" aria-hidden="true"><span>or with email</span></div>
+        <div className="auth-divider" aria-hidden="true"><span>{t('orEmail')}</span></div>
 
         <div className={`tabs tabs-${mode}`} role="tablist">
           <span className="tab-pill" aria-hidden="true" />
@@ -607,7 +736,7 @@ function AuthScreen() {
             className={mode === 'signin' ? 'tab active' : 'tab'}
             onClick={() => switchMode('signin')}
           >
-            Sign in
+            {t('signIn')}
           </button>
           <button
             type="button"
@@ -616,13 +745,13 @@ function AuthScreen() {
             className={mode === 'signup' ? 'tab active' : 'tab'}
             onClick={() => switchMode('signup')}
           >
-            Create account
+            {t('createAccount')}
           </button>
         </div>
 
         <form key={mode} className={`auth-form form-slide-${slideDir}`} onSubmit={handleSubmit}>
           <label>
-            <span className="auth-field-label"><span aria-hidden="true">✉️</span> Email</span>
+            <span className="auth-field-label"><span aria-hidden="true">✉️</span> {t('email')}</span>
             <input
               type="email"
               name="email"
@@ -636,7 +765,7 @@ function AuthScreen() {
             />
           </label>
           <label>
-            <span className="auth-field-label"><span aria-hidden="true">🔒</span> Password</span>
+            <span className="auth-field-label"><span aria-hidden="true">🔒</span> {t('password')}</span>
             <span className="password-wrap">
               <input
                 type={showPassword ? 'text' : 'password'}
@@ -646,37 +775,37 @@ function AuthScreen() {
                 autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder={mode === 'signup' ? '8+ characters, letters + number' : 'Your password'}
+                placeholder={mode === 'signup' ? t('passwordPlaceholder') : t('yourPassword')}
               />
               <button
                 type="button"
                 className="password-toggle"
                 onClick={() => setShowPassword((v) => !v)}
-                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                aria-label={showPassword ? t('hidePassword') : t('showPassword')}
                 aria-pressed={showPassword}
               >
-                {showPassword ? 'Hide' : 'Show'}
+                {showPassword ? t('hide') : t('show')}
               </button>
             </span>
             {mode === 'signup' && (
-              <span className="password-hint">Use 8+ characters with letters and a number. Never share your password with anyone.</span>
+              <span className="password-hint">{t('passwordHint')}</span>
             )}
           </label>
           {cooldownSeconds > 0 && (
             <p className="notice error notice-enter" role="alert">
-              Too many wrong tries. Please wait {cooldownSeconds} seconds and try again.
+              {t('tooManyTries', { s: cooldownSeconds })}
             </p>
           )}
           {message && <p className="notice success notice-enter" role="status">{message}</p>}
           {error && <p className="notice error notice-enter" role="alert">{error}</p>}
           <button type="submit" className={busy ? 'primary auth-submit busy' : 'primary auth-submit'} disabled={busy || cooldownSeconds > 0} aria-busy={busy}>
             {busy && <span className="spinner spinner-light" aria-hidden="true" />}
-            <span>{busy ? 'Please wait…' : cooldownSeconds > 0 ? `Wait ${cooldownSeconds}s…` : mode === 'signup' ? 'Create my account' : 'Sign in'}</span>
+            <span>{busy ? t('pleaseWait') : cooldownSeconds > 0 ? t('waitSeconds', { s: cooldownSeconds }) : mode === 'signup' ? t('createMyAccount') : t('signIn')}</span>
           </button>
         </form>
 
         <div className="auth-install">
-          <InstallButton />
+          <InstallButton t={t} />
         </div>
       </section>
     </main>
@@ -706,7 +835,7 @@ function AuthWaves() {
   );
 }
 
-function HomeScreen({ user }) {
+function HomeScreen({ user, lang, setLang, t }) {
   const [expenses, setExpenses] = useState([]);
   const [dailyLimit, setDailyLimit] = useState(DEFAULT_LIMIT);
   const [loading, setLoading] = useState(true);
@@ -718,6 +847,12 @@ function HomeScreen({ user }) {
   const [expandedDay, setExpandedDay] = useState(null);
   const [reportOpen, setReportOpen] = useState(true);
   const [freshIds, setFreshIds] = useState(() => new Set());
+  const [currency, setCurrency] = useState(detectCurrency);
+  const fmt = (value) => formatMoney(value, currency, lang);
+  const locale = localeForLang(lang);
+  useEffect(() => {
+    try { window.localStorage.setItem(CURRENCY_STORAGE_KEY, currency); } catch { /* ignore */ }
+  }, [currency]);
   const seenExpensesRef = useRef(null);
 
   // Highlight an expense that was just added or edited (not on first load).
@@ -815,18 +950,18 @@ function HomeScreen({ user }) {
   const topCategory = categories.reduce((a, b) => ((monthCategoryTotals[b] || 0) > (monthCategoryTotals[a] || 0) ? b : a), categories[0]);
   const dayOfMonth = Number(today.slice(8, 10));
   const avgPerDay = dayOfMonth ? monthTotal / dayOfMonth : 0;
-  const monthName = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const monthName = new Date().toLocaleDateString(locale, { month: 'long', year: 'numeric' });
   const monthChange = lastMonthTotal > 0 ? ((monthTotal - lastMonthTotal) / lastMonthTotal) * 100 : null;
 
   const insights = [];
   if (monthTotal > 0) {
-    insights.push(`Your biggest spending is ${categoryIcon(topCategory)} ${topCategory} — ${Math.round((monthCategoryTotals[topCategory] / monthTotal) * 100)}% of this month.`);
+    insights.push(t('insightBiggest', { cat: `${categoryIcon(topCategory)} ${categoryLabel(topCategory, t)}`, pct: Math.round((monthCategoryTotals[topCategory] / monthTotal) * 100) }));
     const biggest = [...monthExpenses].sort((a, b) => Number(b.amount) - Number(a.amount))[0];
-    if (biggest) insights.push(`Biggest single expense: ${formatRupees(biggest.amount)} on ${biggest.category}${biggest.note ? ` (${biggest.note})` : ''}.`);
+    if (biggest) insights.push(t('insightBiggestSingle', { amount: fmt(biggest.amount), cat: categoryLabel(biggest.category, t) }) + (biggest.note ? ` (${biggest.note})` : ''));
     const daysInMonth = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 0).getDate();
-    insights.push(`At this speed, month-end spending may reach about ${formatRupees(avgPerDay * daysInMonth)}.`);
-    if (avgPerDay < dailyLimit) insights.push(`Good control buddy 🎀 You are saving about ${formatRupees((dailyLimit - avgPerDay) * daysInMonth)} vs your daily limit this month.`);
-    else insights.push(`Spending is above your daily limit on average — small cuts in ${topCategory} will help most.`);
+    insights.push(t('insightProjection', { amount: fmt(avgPerDay * daysInMonth) }));
+    if (avgPerDay < dailyLimit) insights.push(t('insightSaving', { amount: fmt((dailyLimit - avgPerDay) * daysInMonth) }));
+    else insights.push(t('insightAbove', { cat: categoryLabel(topCategory, t) }));
   }
 
   const grouped = useMemo(() => {
@@ -848,11 +983,11 @@ function HomeScreen({ user }) {
       const total = items.reduce((sum, x) => sum + Number(x.amount), 0);
       return {
         date, items, total,
-        weekday: d.toLocaleDateString('en-IN', { weekday: 'long' }),
-        dateLabel: d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }),
+        weekday: d.toLocaleDateString(locale, { weekday: 'long' }),
+        dateLabel: d.toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' }),
       };
     });
-  }, [grouped]);
+  }, [grouped, locale]);
   const maxDayTotal = Math.max(...dailyReports.map((r) => r.total), 1);
 
   const remaining = dailyLimit - todayTotal;
@@ -861,7 +996,7 @@ function HomeScreen({ user }) {
 
   async function handleDelete(expense) {
     const ok = window.confirm(
-      `Delete this expense? ${formatRupees(expense.amount)} · ${expense.category}`,
+      t('deleteConfirm', { amount: fmt(expense.amount), cat: categoryLabel(expense.category, t) }),
     );
     if (!ok) return;
     const { error: deleteError } = await supabase
@@ -901,22 +1036,49 @@ function HomeScreen({ user }) {
       <header key="topbar" className="topbar home-rise" style={{ animationDelay: '0s' }}>
         <h1>💸 Daily Expense Buddy</h1>
         <button type="button" className="ghost" onClick={() => supabase.auth.signOut({ scope: 'global' })}>
-          Sign out
+          {t('signOut')}
         </button>
       </header>
-      <p key="signedin" className="muted small home-rise" style={{ animationDelay: '0.05s' }}>Signed in as {user.email} · your expenses are private to you.</p>
-      <InstallButton key="install" />
+      <p key="signedin" className="muted small home-rise" style={{ animationDelay: '0.05s' }}>{t('signedInAs', { email: user.email })}</p>
+      <div key="currency" className="currency-row home-rise" style={{ animationDelay: '0.08s' }}>
+        <label htmlFor="language-select">🌐 {t('language')}</label>
+        <select
+          id="language-select"
+          className="currency-select"
+          value={lang}
+          onChange={(e) => setLang(e.target.value)}
+          aria-label={t('chooseLanguage')}
+        >
+          {LANGUAGES.map(([code, name]) => (
+            <option key={code} value={code}>{name}</option>
+          ))}
+        </select>
+        <label htmlFor="currency-select">🌍 {t('currency')}</label>
+        <select
+          id="currency-select"
+          className="currency-select"
+          value={currency}
+          onChange={(e) => setCurrency(e.target.value)}
+          aria-label={t('chooseCurrency')}
+        >
+          {CURRENCIES.map(([code, flag, name, , symbol]) => (
+            <option key={code} value={code}>{flag} {code} · {name} ({symbol})</option>
+          ))}
+        </select>
+        <span className="muted small">{t('autoCountry')}</span>
+      </div>
+      <InstallButton key="install" t={t} />
 
       {error && <p key="error" className="notice error alert-slide">{error}</p>}
       {todayTotal >= dailyLimit ? (
-        <p key="budget-alert" className="notice error alert-slide">🔔 Budget alert: you crossed today&apos;s {formatRupees(dailyLimit)} limit.</p>
+        <p key="budget-alert" className="notice error alert-slide">{t('budgetCrossed', { limit: fmt(dailyLimit) })}</p>
       ) : todayTotal >= dailyLimit * 0.8 ? (
-        <p key="budget-alert" className="notice alert-slide">🔔 Careful buddy: {Math.round((todayTotal / dailyLimit) * 100)}% of today&apos;s limit used, only {formatRupees(dailyLimit - todayTotal)} left.</p>
+        <p key="budget-alert" className="notice alert-slide">{t('budgetCareful', { pct: Math.round((todayTotal / dailyLimit) * 100), left: fmt(dailyLimit - todayTotal) })}</p>
       ) : null}
       {monthTotal >= dailyLimit * 30 ? (
-        <p key="monthly-alert" className="notice error alert-slide">🔔 Monthly alert: spending crossed {formatRupees(dailyLimit * 30)} this month.</p>
+        <p key="monthly-alert" className="notice error alert-slide">{t('monthlyCrossed', { amount: fmt(dailyLimit * 30) })}</p>
       ) : monthTotal >= dailyLimit * 30 * 0.8 ? (
-        <p key="monthly-alert" className="notice alert-slide">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
+        <p key="monthly-alert" className="notice alert-slide">{t('monthlyPct', { pct: Math.round((monthTotal / (dailyLimit * 30)) * 100) })}</p>
       ) : null}
 
       <section key="hero" className="card hero home-rise spent-today-always spent-today-max">
@@ -935,8 +1097,8 @@ function HomeScreen({ user }) {
         </span>
         <span className="spent-today-shine" aria-hidden="true" />
         <span className="spent-today-ring" aria-hidden="true" />
-        <p className="muted spent-today-label"><span className="spent-today-icon" aria-hidden="true">💸</span> Spent today</p>
-        <p className="big spent-today-amount"><AnimatedRupees value={todayTotal} /></p>
+        <p className="muted spent-today-label"><span className="spent-today-icon" aria-hidden="true">💸</span> {t('spentToday')}</p>
+        <p className="big spent-today-amount"><AnimatedMoney value={todayTotal} currency={currency} lang={lang} /></p>
         <div className="progress" aria-hidden="true">
           <div
             className={overLimit ? 'progress-bar over' : 'progress-bar'}
@@ -945,35 +1107,36 @@ function HomeScreen({ user }) {
         </div>
         {overLimit ? (
           <p className="over-text">
-            <AnimatedRupees value={Math.abs(remaining)} /> over your {formatRupees(dailyLimit)} limit today
+            {t('overLimit', { amount: fmt(Math.abs(remaining)), limit: fmt(dailyLimit) })}
           </p>
         ) : (
           <p className="muted">
-            <AnimatedRupees value={remaining} /> left of your {formatRupees(dailyLimit)} daily limit
+            {t('leftOfLimit', { amount: fmt(remaining), limit: fmt(dailyLimit) })}
           </p>
         )}
         {editingLimit ? (
           <LimitForm
+            currency={currency} t={t}
             initial={dailyLimit}
             onCancel={() => setEditingLimit(false)}
             onSave={handleSaveLimit}
           />
         ) : (
           <button type="button" className="link" onClick={() => setEditingLimit(true)}>
-            Change daily limit
+            {t('changeDailyLimit')}
           </button>
         )}
       </section>
 
       <section key="week" className="card home-rise" style={{ animationDelay: '0.18s' }}>
         <div className="row-between">
-          <h2>This week</h2>
-          <strong><AnimatedRupees value={weekTotal} /></strong>
+          <h2>{t('thisWeek')}</h2>
+          <strong><AnimatedMoney value={weekTotal} currency={currency} lang={lang} /></strong>
         </div>
         {categories.map((category, idx) => (
           <div className="category-row" key={category} style={{ '--i': Math.min(idx, 8) }}>
             <span className="category-name">
-              {categoryIcon(category)} {category}
+              {categoryIcon(category)} {categoryLabel(category, t)}
             </span>
             <div className="bar-track" aria-hidden="true">
               <div
@@ -981,20 +1144,20 @@ function HomeScreen({ user }) {
                 style={{ width: `${((categoryTotals[category] || 0) / maxCategory) * 100}%` }}
               />
             </div>
-            <span className="category-amount">{formatRupees(categoryTotals[category] || 0)}</span>
+            <span className="category-amount">{fmt(categoryTotals[category] || 0)}</span>
           </div>
         ))}
       </section>
 
       <section key="month" className="card home-rise" style={{ animationDelay: '0.26s' }}>
-        <div className="row-between"><h2>📊 {monthName}</h2><strong><AnimatedRupees value={monthTotal} /></strong></div>
-        <p className="muted">Average {formatRupees(avgPerDay)}/day{monthTotal > 0 ? ` · Top: ${categoryIcon(topCategory)} ${topCategory} ${formatRupees(monthCategoryTotals[topCategory])}` : ''}</p>
-        {monthChange !== null && <p className="muted">{monthChange >= 0 ? '▲' : '▼'} {Math.abs(monthChange).toFixed(0)}% vs last month ({formatRupees(lastMonthTotal)})</p>}
+        <div className="row-between"><h2>📊 {monthName}</h2><strong><AnimatedMoney value={monthTotal} currency={currency} lang={lang} /></strong></div>
+        <p className="muted">{t('averagePerDay', { amount: fmt(avgPerDay) })}{monthTotal > 0 ? ` · ${t('top')}: ${categoryIcon(topCategory)} ${categoryLabel(topCategory, t)} ${fmt(monthCategoryTotals[topCategory])}` : ''}</p>
+        {monthChange !== null && <p className="muted">{monthChange >= 0 ? '▲' : '▼'} {Math.abs(monthChange).toFixed(0)}% {t('vsLastMonth')} ({fmt(lastMonthTotal)})</p>}
         {categories.map((category, idx) => (
           <div className="category-row" key={category} style={{ '--i': Math.min(idx, 8) }}>
-            <span className="category-name">{categoryIcon(category)} {category}</span>
+            <span className="category-name">{categoryIcon(category)} {categoryLabel(category, t)}</span>
             <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${((monthCategoryTotals[category] || 0) / maxMonthCategory) * 100}%` }} /></div>
-            <span className="category-amount">{formatRupees(monthCategoryTotals[category] || 0)}</span>
+            <span className="category-amount">{fmt(monthCategoryTotals[category] || 0)}</span>
           </div>
         ))}
       </section>
@@ -1002,39 +1165,39 @@ function HomeScreen({ user }) {
       <section key="report" className="card home-rise" style={{ animationDelay: '0.34s' }}>
         <button type="button" className="daily-report-toggle" aria-expanded={reportOpen}
           onClick={() => setReportOpen(!reportOpen)}>
-          <span>📅 Daily report</span>
-          <span>{reportOpen ? 'Close' : 'Open'} <span className={reportOpen ? 'chevron open' : 'chevron'} aria-hidden="true">▸</span></span>
+          <span>📅 {t('dailyReport')}</span>
+          <span>{reportOpen ? t('close') : t('open')} <span className={reportOpen ? 'chevron open' : 'chevron'} aria-hidden="true">▸</span></span>
         </button>
         <div className={reportOpen ? 'collapsible open' : 'collapsible'} aria-hidden={!reportOpen}>
         <div className="collapsible-inner">
-        <p className="muted small">Last 7 days. Tap any day — like Tuesday — to see that day&apos;s expenses.</p>
-        {loading ? <p className="muted">Loading…</p> : dailyReports.map((report) => {
+        <p className="muted small">{t('last7')}</p>
+        {loading ? <p className="muted">{t('loading')}</p> : dailyReports.map((report) => {
           const open = expandedDay === report.date;
           return (
             <div className="daily-report" key={report.date}>
               <button type="button" className="daily-report-head" aria-expanded={open}
                 onClick={() => setExpandedDay(open ? null : report.date)}>
                 <span className="daily-report-day">
-                  <strong>{report.date === today ? 'Today' : report.weekday}</strong>
-                  <span className="muted small"> {report.dateLabel} · {report.items.length} {report.items.length === 1 ? 'expense' : 'expenses'}</span>
+                  <strong>{report.date === today ? t('today') : report.weekday}</strong>
+                  <span className="muted small"> {report.dateLabel} · {report.items.length} {report.items.length === 1 ? t('expense') : t('expenses')}</span>
                 </span>
-                <strong className={report.total > dailyLimit ? 'over-text' : ''}>{formatRupees(report.total)} <span className={open ? 'chevron open' : 'chevron'} aria-hidden="true">▸</span></strong>
+                <strong className={report.total > dailyLimit ? 'over-text' : ''}>{fmt(report.total)} <span className={open ? 'chevron open' : 'chevron'} aria-hidden="true">▸</span></strong>
               </button>
               <div className="bar-track" aria-hidden="true"><div className="bar" style={{ width: `${(report.total / maxDayTotal) * 100}%` }} /></div>
               <div className={open ? 'collapsible open' : 'collapsible'} aria-hidden={!open}>
               <div className="collapsible-inner">
                 <div className="daily-report-detail">
                   {report.items.length === 0 ? (
-                    <p className="muted">No expenses on {report.weekday}.</p>
+                    <p className="muted">{t('noExpensesOn', { day: report.weekday })}</p>
                   ) : report.items.map((x) => (
                     <div className="row-between daily-report-line" key={x.id}>
-                      <span>{categoryIcon(x.category)} {x.category}{x.note ? ` · ${x.note}` : ''}</span>
-                      <span>{formatRupees(x.amount)}</span>
+                      <span>{categoryIcon(x.category)} {categoryLabel(x.category, t)}{x.note ? ` · ${x.note}` : ''}</span>
+                      <span>{fmt(x.amount)}</span>
                     </div>
                   ))}
-                  <p className="muted small">Total {formatRupees(report.total)} · {report.total > dailyLimit
-                    ? `${formatRupees(report.total - dailyLimit)} over your ${formatRupees(dailyLimit)} daily limit`
-                    : `${formatRupees(dailyLimit - report.total)} under your ${formatRupees(dailyLimit)} daily limit`}</p>
+                  <p className="muted small">{t('total')} {fmt(report.total)} · {report.total > dailyLimit
+                    ? t('overDaily', { amount: fmt(report.total - dailyLimit), limit: fmt(dailyLimit) })
+                    : t('underDaily', { amount: fmt(dailyLimit - report.total), limit: fmt(dailyLimit) })}</p>
                 </div>
               </div>
               </div>
@@ -1046,25 +1209,26 @@ function HomeScreen({ user }) {
       </section>
 
       <section key="insights" className="card home-rise" style={{ animationDelay: '0.42s' }}>
-        <h2>🧠 Spending insights</h2>
-        {insights.length === 0 ? <p className="muted">Add a few expenses and I will spot your patterns here.</p> : insights.map((t, idx) => <p key={t} className="insight-line" style={{ '--i': Math.min(idx, 6) }}>{t}</p>)}
+        <h2>🧠 {t('insights')}</h2>
+        {insights.length === 0 ? <p className="muted">{t('insightsEmpty')}</p> : insights.map((t, idx) => <p key={t} className="insight-line" style={{ '--i': Math.min(idx, 6) }}>{t}</p>)}
       </section>
 
       <section key="goal" className="card home-rise" style={{ animationDelay: '0.5s' }}>
-        <div className="row-between"><h2>🎯 Savings goal</h2>{goal.amount > 0 && <strong><AnimatedRupees value={goal.saved} /> / {formatRupees(goal.amount)}</strong>}</div>
+        <div className="row-between"><h2>🎯 {t('savingsGoal')}</h2>{goal.amount > 0 && <strong><AnimatedMoney value={goal.saved} currency={currency} lang={lang} /> / {fmt(goal.amount)}</strong>}</div>
         {goal.amount > 0 ? (<>
-          <p>{goal.name || 'My goal'} — {Math.min(100, Math.round((goal.saved / goal.amount) * 100))}% done{goal.saved >= goal.amount ? ' 🎉 Goal reached!' : ` · ${formatRupees(goal.amount - goal.saved)} to go`}</p>
+          <p>{goal.name || t('myGoal')} — {Math.min(100, Math.round((goal.saved / goal.amount) * 100))}% {t('goalDone')}{goal.saved >= goal.amount ? ` ${t('goalReached')}` : ` · ${t('toGo', { amount: fmt(goal.amount - goal.saved) })}`}</p>
           <div className="progress" aria-hidden="true"><div className="progress-bar" style={{ width: `${Math.min(100, (goal.saved / goal.amount) * 100)}%` }} /></div>
-        </>) : <p className="muted">Set a goal — new phone, trip, anything — and track your saving.</p>}
-        {editingGoal ? <GoalForm initial={goal} onCancel={() => setEditingGoal(false)} onSave={handleSaveGoal} /> : <button type="button" className="link" onClick={() => setEditingGoal(true)}>{goal.amount > 0 ? 'Update goal / add saving' : 'Set my goal'}</button>}
+        </>) : <p className="muted">{t('goalEmpty')}</p>}
+        {editingGoal ? <GoalForm currency={currency} t={t} initial={goal} onCancel={() => setEditingGoal(false)} onSave={handleSaveGoal} /> : <button type="button" className="link" onClick={() => setEditingGoal(true)}>{goal.amount > 0 ? t('updateGoal') : t('setGoal')}</button>}
       </section>
 
       <button key="add" type="button" className="primary add-button home-rise" style={{ animationDelay: '0.56s' }} onClick={() => setEditing('new')}>
-        + Add expense
+        + {t('addExpense')}
       </button>
 
       {editing && (
         <ExpenseForm key="expense-form"
+          currency={currency} t={t}
           user={user}
           categories={categories}
           expense={editing === 'new' ? null : editing}
@@ -1078,22 +1242,22 @@ function HomeScreen({ user }) {
       )}
 
       <section key="expenses" className="home-rise" style={{ animationDelay: '0.62s' }}>
-        <h2>Your expenses</h2>
+        <h2>{t('yourExpenses')}</h2>
         {loading ? (
-          <p className="muted">Loading your expenses…</p>
+          <p className="muted">{t('loadingExpenses')}</p>
         ) : expenses.length === 0 ? (
           <div className="card empty">
-            <p>🎀 No expenses yet.</p>
-            <p className="muted">Tap “+ Add expense” to add your first one — bus, food, anything small.</p>
+            <p>{t('noExpensesYet')}</p>
+            <p className="muted">{t('noExpensesHint')}</p>
           </div>
         ) : (
           grouped.map(([date, items]) => (
             <div key={date}>
               <h3 className="day-label">
-                {friendlyDayLabel(date)}
+                {friendlyDayLabel(date, t, locale)}
                 <span className="muted">
                   {' '}
-                  · {formatRupees(items.reduce((s, x) => s + Number(x.amount), 0))}
+                  · {fmt(items.reduce((s, x) => s + Number(x.amount), 0))}
                 </span>
               </h3>
               <ul className="expense-list">
@@ -1106,10 +1270,10 @@ function HomeScreen({ user }) {
                       title="Tap to edit or delete"
                     >
                       <span className="expense-main">
-                        {categoryIcon(expense.category)} {expense.category}
+                        {categoryIcon(expense.category)} {categoryLabel(expense.category, t)}
                         {expense.note ? <span className="muted"> · {expense.note}</span> : null}
                       </span>
-                      <strong>{formatRupees(expense.amount)}</strong>
+                      <strong>{fmt(expense.amount)}</strong>
                     </button>
                   </li>
                 ))}
@@ -1122,7 +1286,7 @@ function HomeScreen({ user }) {
   );
 }
 
-function LimitForm({ initial, onCancel, onSave }) {
+function LimitForm({ currency = 'INR', t, initial, onCancel, onSave }) {
   const [value, setValue] = useState(String(initial));
   const [error, setError] = useState('');
 
@@ -1130,7 +1294,7 @@ function LimitForm({ initial, onCancel, onSave }) {
     e.preventDefault();
     const amount = Number(value);
     if (!Number.isFinite(amount) || amount <= 0) {
-      setError('Please enter a limit bigger than ₹0.');
+      setError(t('errorLimit', { amount: formatMoney(0, currency) }));
       return;
     }
     onSave(amount);
@@ -1139,7 +1303,7 @@ function LimitForm({ initial, onCancel, onSave }) {
   return (
     <form onSubmit={handleSubmit} className="inline-form sheet-form">
       <label>
-        Daily limit (₹)
+        {t('dailyLimit')} ({currencySymbol(currency)})
         <input
           type="number"
           inputMode="decimal"
@@ -1151,14 +1315,14 @@ function LimitForm({ initial, onCancel, onSave }) {
       </label>
       {error && <p className="notice error">{error}</p>}
       <div className="row">
-        <button type="submit" className="primary small-btn">Save limit</button>
-        <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+        <button type="submit" className="primary small-btn">{t('saveLimit')}</button>
+        <button type="button" className="ghost" onClick={onCancel}>{t('cancel')}</button>
       </div>
     </form>
   );
 }
 
-function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel, onSaved, onDelete }) {
+function ExpenseForm({ currency = 'INR', t, user, expense, categories = DEFAULT_CATEGORIES, onCancel, onSaved, onDelete }) {
   const [amount, setAmount] = useState(expense ? String(expense.amount) : '');
   const [category, setCategory] = useState(expense?.category ?? 'Food');
   const [customCategory, setCustomCategory] = useState('');
@@ -1171,7 +1335,7 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
     e.preventDefault();
     const value = Number(amount);
     if (!Number.isFinite(value) || value <= 0) {
-      setError('Please enter an amount bigger than ₹0.');
+      setError(t('errorAmount', { amount: formatMoney(0, currency) }));
       return;
     }
     // Typing a name under Other creates a new category: the expense is
@@ -1214,10 +1378,10 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
 
   return (
     <section className="card form-card sheet-form">
-      <h2>{expense ? 'Edit expense' : 'Add expense'}</h2>
+      <h2>{expense ? t('editExpense') : t('addExpense')}</h2>
       <form onSubmit={handleSubmit}>
         <label>
-          Amount (₹)
+          {t('amount')} ({currencySymbol(currency)})
           <input
             type="number"
             inputMode="decimal"
@@ -1237,12 +1401,12 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
               className="chip"
               onClick={() => setAmount(String((Number(amount) || 0) + n))}
             >
-              +₹{n}
+              +{formatMoney(n, currency)}
             </button>
           ))}
         </div>
 
-        <p className="field-label">Category</p>
+        <p className="field-label">{t('category')}</p>
         <div className="chip-row">
           {categories.map((c) => (
             <button
@@ -1251,39 +1415,36 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
               className={category === c ? 'chip selected' : 'chip'}
               onClick={() => setCategory(c)}
             >
-              {categoryIcon(c)} {c}
+              {categoryIcon(c)} {categoryLabel(c, t)}
             </button>
           ))}
         </div>
         {category === 'Other' && (
           <label className="custom-cat-field">
-            New category name
+            {t('newCategory')}
             <input
               type="text"
               value={customCategory}
               onChange={(e) => setCustomCategory(e.target.value)}
-              placeholder="e.g. Shopping, Petrol, College"
+              placeholder={t('newCategoryPlaceholder')}
               maxLength={30}
             />
-            <span className="muted small">
-              Type a name and it will be added to your category list automatically.
-              Leave blank to keep it as Other.
-            </span>
+            <span className="muted small">{t('newCategoryHint')}</span>
           </label>
         )}
 
         <label>
-          Note (optional)
+          {t('noteOptional')}
           <input
             type="text"
             value={note}
             onChange={(e) => setNote(e.target.value)}
-            placeholder="e.g. bus to college"
+            placeholder={t('notePlaceholder')}
             maxLength={120}
           />
         </label>
         <label>
-          Date
+          {t('date')}
           <input
             type="date"
             required
@@ -1296,7 +1457,7 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
 
         <div className="row">
           <button type="submit" className="primary" disabled={busy}>
-            {busy ? 'Saving…' : expense ? 'Save changes' : 'Save expense'}
+            {busy ? t('saving') : expense ? t('saveChanges') : t('saveExpense')}
           </button>
           <button type="button" className="ghost" onClick={onCancel}>
             Cancel
@@ -1304,7 +1465,7 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
         </div>
         {onDelete && (
           <button type="button" className="danger-link" onClick={onDelete}>
-            Delete this expense
+            {t('deleteExpense')}
           </button>
         )}
       </form>
@@ -1313,17 +1474,17 @@ function ExpenseForm({ user, expense, categories = DEFAULT_CATEGORIES, onCancel,
 }
 
 
-function GoalForm({ initial, onCancel, onSave }) {
+function GoalForm({ currency = 'INR', t, initial, onCancel, onSave }) {
   const [name, setName] = useState(initial.name || '');
   const [amount, setAmount] = useState(initial.amount ? String(initial.amount) : '');
   const [saved, setSaved] = useState(initial.saved ? String(initial.saved) : '');
   function handleSubmit(e) { e.preventDefault(); onSave({ name: name.trim(), amount: Number(amount) || 0, saved: Number(saved) || 0 }); }
   return (
     <form onSubmit={handleSubmit} className="inline-form sheet-form">
-      <label>Goal name<input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. New phone" maxLength={60} /></label>
-      <label>Goal amount (₹)<input type="number" inputMode="decimal" min="1" step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 15000" /></label>
-      <label>Saved so far (₹)<input type="number" inputMode="decimal" min="0" step="any" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="e.g. 2000" /></label>
-      <div className="row"><button type="submit" className="primary small-btn">Save goal</button><button type="button" className="ghost" onClick={onCancel}>Cancel</button></div>
+      <label>{t('goalName')}<input type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('goalNamePlaceholder')} maxLength={60} /></label>
+      <label>{t('goalAmount')} ({currencySymbol(currency)})<input type="number" inputMode="decimal" min="1" step="any" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="e.g. 15000" /></label>
+      <label>{t('savedSoFar')} ({currencySymbol(currency)})<input type="number" inputMode="decimal" min="0" step="any" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="e.g. 2000" /></label>
+      <div className="row"><button type="submit" className="primary small-btn">{t('saveGoal')}</button><button type="button" className="ghost" onClick={onCancel}>{t('cancel')}</button></div>
     </form>
   );
 }

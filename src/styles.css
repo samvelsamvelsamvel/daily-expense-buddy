@@ -1512,3 +1512,29 @@ body {
 }
 .password-toggle:active { transform: translateY(-50%) scale(0.96); }
 .password-hint { display: block; margin-top: 6px; font-size: 0.82rem; color: #7a6653; }
+
+/* Currency picker (country/language money) */
+.currency-row {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 4px 0 14px;
+}
+.currency-row label { font-weight: 700; color: var(--sandal-espresso, #3b2a1e); }
+.currency-select {
+  min-height: 44px; max-width: 100%; flex: 1 1 220px;
+  padding: 8px 12px; border-radius: 999px;
+  border: 1px solid var(--sandal-border, #e6d3ba);
+  background: rgba(255, 250, 242, 0.9);
+  color: var(--sandal-espresso, #3b2a1e);
+  font: inherit; font-weight: 600;
+}
+.currency-select:focus-visible {
+  outline: 2px solid #b7793f; outline-offset: 2px;
+}
+
+/* Language selector on auth + settings row sizing */
+.auth-lang-row {
+  display: flex; align-items: center; gap: 10px; margin-bottom: 14px;
+}
+.auth-lang-row label { font-weight: 700; white-space: nowrap; }
+.auth-lang-row .currency-select { flex: 1 1 auto; }
+.currency-row .currency-select { flex: 1 1 150px; }
