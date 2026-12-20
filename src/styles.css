@@ -1300,6 +1300,8 @@ body {
   opacity: 1;
   transform: translateY(0) scale(1);
   transition: opacity 0.47s ease, transform 0.47s cubic-bezier(0.22, 1, 0.36, 1);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
 }
 .app-opening-exit {
   opacity: 0;
@@ -1310,7 +1312,7 @@ body {
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
-  animation: app-opening-glow-pulse 1.6s ease-in-out infinite alternate;
+  animation: app-opening-glow-pulse 2.2s ease-in-out infinite alternate;
 }
 .app-opening-glow-a {
   width: 340px; height: 340px; left: -110px; top: -90px;
@@ -1336,7 +1338,7 @@ body {
   text-shadow: 0 0 10px rgba(255, 205, 140, 0.95), 0 0 22px rgba(217, 154, 78, 0.8);
   opacity: 0;
   pointer-events: none;
-  animation: app-opening-twinkle 1.15s ease-in-out infinite;
+  animation: app-opening-twinkle 1.7s ease-in-out infinite;
 }
 .app-opening-star:nth-of-type(3n) { color: #d97706; }
 .app-opening-star:nth-of-type(4n) { color: #c46a7a; }
@@ -1359,7 +1361,7 @@ body {
   box-shadow: 0 6px 16px rgba(146, 96, 48, 0.4), 0 0 14px rgba(232, 176, 106, 0.65);
   opacity: 0;
   pointer-events: none;
-  animation: app-opening-coin-rise 1.5s ease-out infinite;
+  animation: app-opening-coin-rise 2.6s ease-out infinite;
 }
 @keyframes app-opening-coin-rise {
   0% { opacity: 0; transform: translateY(46px) scale(0.7) rotate(-14deg); }
@@ -1453,7 +1455,7 @@ body {
   font-weight: 650;
   color: #7a5c40;
   opacity: 0;
-  animation: app-opening-word-rise 0.55s 0.82s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: app-opening-word-rise 0.55s 1s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 .app-opening-progress {
   margin-top: 30px;
@@ -1471,11 +1473,29 @@ body {
   border-radius: inherit;
   background: linear-gradient(90deg, #b7793f, #e8b06a, #e88c78, #ffe29a);
   transform-origin: left center;
-  animation: app-opening-progress-fill 1.12s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: app-opening-progress-fill 3.05s 0.08s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 @keyframes app-opening-progress-fill {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
+}
+.app-opening-skip {
+  margin: 22px 0 0;
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: rgba(122, 92, 64, 0.75);
+  opacity: 0;
+  animation: app-opening-skip-in 0.6s 1s ease both, app-opening-skip-pulse 1.8s 1.6s ease-in-out infinite alternate;
+}
+@keyframes app-opening-skip-in {
+  from { opacity: 0; transform: translateY(8px); }
+  to { opacity: 0.85; transform: translateY(0); }
+}
+@keyframes app-opening-skip-pulse {
+  from { opacity: 0.45; }
+  to { opacity: 0.9; }
 }
 @media (prefers-reduced-motion: reduce) {
   .app-opening { display: none !important; }

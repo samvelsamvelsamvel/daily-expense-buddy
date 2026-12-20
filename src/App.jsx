@@ -226,21 +226,28 @@ function UserManual() {
 
 // ---- App-opening splash: plays once per page load / PWA launch ----
 // Covers the auth-loading moment, then lifts away revealing login or
-// home already mounted underneath. Gone by ~1.6s no matter what;
-// skipped entirely when the user prefers reduced motion.
+// home already mounted underneath. Exit starts ~3.15s, gone by ~3.62s
+// no matter what (Samvel asked for +2s); tap to skip sooner; skipped
+// entirely when the user prefers reduced motion.
 const SPLASH_STARS = [
   [12, 16, 0, 18], [82, 12, 0.25, 22], [24, 30, 0.5, 14], [70, 26, 0.1, 16],
-  [8, 52, 0.65, 15], [90, 48, 0.4, 19], [18, 74, 0.2, 20], [78, 72, 0.55, 15],
-  [34, 10, 0.75, 13], [58, 84, 0.3, 17], [44, 66, 0.85, 12], [64, 40, 0.6, 13],
+  [8, 52, 0.65, 15], [90, 48, 0.4, 19], [18, 74, 1.4, 20], [78, 72, 1.75, 15],
+  [34, 10, 2.05, 13], [58, 84, 1.2, 17], [44, 66, 2.35, 12], [64, 40, 1.55, 13],
+  [28, 88, 2.6, 15], [86, 30, 2.2, 14],
 ];
 const SPLASH_COINS = [
   [16, 0, 20], [30, 0.35, 15], [68, 0.15, 17], [84, 0.5, 21], [48, 0.65, 14], [58, 0.05, 12],
+  [22, 1.5, 16], [76, 1.85, 18], [40, 2.15, 13], [62, 2.45, 15],
 ];
 
-function OpeningSplash({ phase }) {
+function OpeningSplash({ phase, onSkip }) {
   if (phase === 'gone') return null;
   return (
-    <div className={`app-opening ${phase === 'exit' ? 'app-opening-exit' : ''}`} aria-hidden="true">
+    <div
+      className={`app-opening ${phase === 'exit' ? 'app-opening-exit' : ''}`}
+      aria-hidden="true"
+      onClick={onSkip}
+    >
       <span className="app-opening-glow app-opening-glow-a" />
       <span className="app-opening-glow app-opening-glow-b" />
       <span className="app-opening-glow app-opening-glow-c" />
@@ -271,6 +278,7 @@ function OpeningSplash({ phase }) {
         </div>
         <p className="app-opening-tagline">Track small. Save big. 🎀</p>
         <div className="app-opening-progress"><span /></div>
+        <p className="app-opening-skip">Tap to skip</p>
       </div>
     </div>
   );
@@ -281,18 +289,26 @@ export default function App() {
     window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ? 'gone' : 'show'
   ));
 
+  const splashTimers = useRef([]);
   useEffect(() => {
     if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return undefined;
-    const exitTimer = setTimeout(() => setSplashPhase('exit'), 1150);
-    const goneTimer = setTimeout(() => setSplashPhase('gone'), 1620);
-    return () => { clearTimeout(exitTimer); clearTimeout(goneTimer); };
+    splashTimers.current = [
+      setTimeout(() => setSplashPhase('exit'), 3150),
+      setTimeout(() => setSplashPhase('gone'), 3620),
+    ];
+    return () => splashTimers.current.forEach(clearTimeout);
   }, []);
+  const skipSplash = () => {
+    splashTimers.current.forEach(clearTimeout);
+    setSplashPhase((phase) => (phase === 'show' ? 'exit' : phase));
+    splashTimers.current = [setTimeout(() => setSplashPhase('gone'), 470)];
+  };
 
   if (!isSupabaseConfigured) {
     return (
       <>
         <SetupScreen />
-        <OpeningSplash phase={splashPhase} />
+        <OpeningSplash phase={splashPhase} onSkip={skipSplash} />
       </>
     );
   }
@@ -300,7 +316,7 @@ export default function App() {
     <>
       <UserManual />
       <ExpenseBuddy />
-      <OpeningSplash phase={splashPhase} />
+      <OpeningSplash phase={splashPhase} onSkip={skipSplash} />
     </>
   );
 }
