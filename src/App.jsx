@@ -260,6 +260,25 @@ function AuthScreen() {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  // Reel-style intro splash: plays once when the auth screen first mounts,
+  // never blocks taps (pointer-events: none in CSS), then unmounts.
+  const [showSplash, setShowSplash] = useState(
+    () => !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+  // Which way the form slides when switching Sign in <-> Create account.
+  const [slideDir, setSlideDir] = useState('none');
+
+  useEffect(() => {
+    if (!showSplash) return undefined;
+    const t = setTimeout(() => setShowSplash(false), 1000);
+    return () => clearTimeout(t);
+  }, [showSplash]);
+
+  function switchMode(next) {
+    if (next === mode) return;
+    setSlideDir(next === 'signup' ? 'right' : 'left');
+    setMode(next);
+  }
 
   async function handleGoogle() {
     setGoogleBusy(true);
@@ -295,7 +314,7 @@ function AuthScreen() {
           setMessage(
             'Account created! Please check your email and tap the confirmation link, then come back and sign in.',
           );
-          setMode('signin');
+          switchMode('signin');
         }
         // If a session came back, onAuthStateChange takes us to Home.
       } else {
@@ -314,7 +333,17 @@ function AuthScreen() {
 
   return (
     <main className="shell auth-shell">
+      {showSplash && (
+        <div className="reel-splash" aria-hidden="true">
+          <div className="reel-splash-logo">💸</div>
+          <div className="reel-splash-name">Daily Expense Buddy</div>
+        </div>
+      )}
       <section className="card auth auth-enter">
+        <div className="auth-logo-badge" aria-hidden="true">💸</div>
+        <p key={mode} className={`auth-welcome auth-welcome-${slideDir}`}>
+          {mode === 'signup' ? 'Start tracking today ✨' : 'Welcome back 👋'}
+        </p>
         <h1>💸 Daily Expense Buddy</h1>
         <p className="muted">
           Track your small daily expenses. Your data is private — only you can see it.
@@ -342,24 +371,29 @@ function AuthScreen() {
         </button>
         <div className="auth-divider" aria-hidden="true"><span>or with email</span></div>
 
-        <div className="tabs" role="tablist">
+        <div className={`tabs tabs-${mode}`} role="tablist">
+          <span className="tab-pill" aria-hidden="true" />
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'signin'}
             className={mode === 'signin' ? 'tab active' : 'tab'}
-            onClick={() => setMode('signin')}
+            onClick={() => switchMode('signin')}
           >
             Sign in
           </button>
           <button
             type="button"
+            role="tab"
+            aria-selected={mode === 'signup'}
             className={mode === 'signup' ? 'tab active' : 'tab'}
-            onClick={() => setMode('signup')}
+            onClick={() => switchMode('signup')}
           >
             Create account
           </button>
         </div>
 
-        <form key={mode} className="auth-form" onSubmit={handleSubmit}>
+        <form key={mode} className={`auth-form form-slide-${slideDir}`} onSubmit={handleSubmit}>
           <label>
             Email
             <input

@@ -331,3 +331,131 @@ button.primary:active:not(:disabled), .manual-btn:active, .ghost:active, .chip:a
 .auth-divider::before, .auth-divider::after {
   content: ''; flex: 1; height: 1px; background: #e3ddf5;
 }
+
+/* --- Reel-style fluid login: gradient splash -> card, sliding tabs --- */
+/* Transform/opacity only, so it stays smooth on mobile Safari. */
+@keyframes reel-splash-out {
+  0%, 58% { opacity: 1; }
+  100% { opacity: 0; }
+}
+@keyframes reel-logo-morph {
+  0% { opacity: 0; transform: translate3d(0, 26px, 0) scale(0.6); }
+  34% { opacity: 1; transform: translate3d(0, 0, 0) scale(1.08); }
+  52% { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+  100% { opacity: 0; transform: translate3d(0, -52px, 0) scale(0.7); }
+}
+@keyframes reel-name-in {
+  0% { opacity: 0; transform: translate3d(0, 14px, 0); }
+  40%, 62% { opacity: 1; transform: translate3d(0, 0, 0); }
+  100% { opacity: 0; transform: translate3d(0, -18px, 0); }
+}
+@keyframes auth-blob-drift {
+  from { transform: translate3d(-2%, -1%, 0) scale(1); opacity: 0.85; }
+  to { transform: translate3d(2%, 2%, 0) scale(1.08); opacity: 1; }
+}
+@keyframes form-in-right {
+  from { opacity: 0; transform: translate3d(38px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes form-in-left {
+  from { opacity: 0; transform: translate3d(-38px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes auth-badge-float {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -5px, 0); }
+}
+
+/* Brief splash: logo pops in on purple gradient, then lifts away as the
+   card rises underneath. pointer-events:none = never blocks sign-in. */
+.reel-splash {
+  position: fixed; inset: 0; z-index: 60; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px;
+  background: linear-gradient(155deg, #2a1660 0%, #6d4bd8 55%, #9b6bff 100%);
+  animation: reel-splash-out 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: opacity;
+}
+.reel-splash-logo {
+  width: 104px; height: 104px; border-radius: 30px; font-size: 3.4rem;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(255, 255, 255, 0.16);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 22px 50px rgba(20, 8, 60, 0.4);
+  animation: reel-logo-morph 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+.reel-splash-name {
+  color: #fff; font-size: 1.35rem; font-weight: 800; letter-spacing: 0.01em;
+  animation: reel-name-in 0.95s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+/* Soft drifting gradient blobs behind the card. */
+.auth-shell { position: relative; isolation: isolate; }
+.auth-shell::before {
+  content: ''; position: fixed; inset: -12%; z-index: -1; pointer-events: none;
+  background:
+    radial-gradient(420px 320px at 12% 8%, rgba(155, 107, 255, 0.4), rgba(155, 107, 255, 0) 70%),
+    radial-gradient(460px 360px at 88% 22%, rgba(109, 75, 216, 0.32), rgba(109, 75, 216, 0) 70%),
+    radial-gradient(520px 420px at 50% 96%, rgba(199, 160, 255, 0.35), rgba(199, 160, 255, 0) 70%);
+  animation: auth-blob-drift 9s ease-in-out infinite alternate;
+  will-change: transform, opacity;
+}
+
+/* Card rises in as the splash fades; children stagger like the reel. */
+.card.auth-enter {
+  border-radius: 24px; padding: 24px 20px;
+  background: rgba(255, 255, 255, 0.94);
+  animation: auth-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) 0.18s both;
+}
+.card.auth-enter > * { animation: rise-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.card.auth-enter > *:nth-child(1) { animation-delay: 0.24s; }
+.card.auth-enter > *:nth-child(2) { animation-delay: 0.285s; }
+.card.auth-enter > *:nth-child(3) { animation-delay: 0.33s; }
+.card.auth-enter > *:nth-child(4) { animation-delay: 0.375s; }
+.card.auth-enter > *:nth-child(5) { animation-delay: 0.42s; }
+.card.auth-enter > *:nth-child(6) { animation-delay: 0.465s; }
+.card.auth-enter > *:nth-child(7) { animation-delay: 0.51s; }
+.card.auth-enter > *:nth-child(8) { animation-delay: 0.555s; }
+.card.auth-enter > *:nth-child(9) { animation-delay: 0.6s; }
+
+.card.auth-enter > .auth-logo-badge {
+  width: 62px; height: 62px; border-radius: 20px; font-size: 2rem;
+  display: flex; align-items: center; justify-content: center; margin-bottom: 10px;
+  background: linear-gradient(150deg, #6d4bd8, #9b6bff);
+  box-shadow: 0 14px 30px rgba(109, 75, 216, 0.4);
+  animation: rise-in 0.55s cubic-bezier(0.22, 1, 0.36, 1) 0.24s both,
+    auth-badge-float 3.4s ease-in-out 0.95s infinite alternate;
+}
+.auth-welcome { margin: 0 0 2px; font-weight: 700; color: var(--accent); }
+.card.auth-enter > .auth-welcome-right { animation: form-in-right 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.card.auth-enter > .auth-welcome-left { animation: form-in-left 0.42s cubic-bezier(0.22, 1, 0.36, 1) both; }
+
+/* Sliding pill behind the active tab. */
+.tabs { position: relative; }
+.tab-pill {
+  position: absolute; top: 4px; bottom: 4px; left: 4px;
+  width: calc((100% - 16px) / 2); border-radius: 11px;
+  background: linear-gradient(150deg, #6d4bd8, #8a63e8);
+  box-shadow: 0 6px 16px rgba(109, 75, 216, 0.35);
+  transform: translate3d(0, 0, 0);
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+.tabs-signup .tab-pill { transform: translate3d(calc(100% + 8px), 0, 0); }
+.tabs .tab { position: relative; z-index: 1; }
+.tabs .tab.active { background: transparent; border-color: transparent; box-shadow: none; color: #fff; }
+
+/* Directional form slide on tab switch (no entrance delay replay). */
+.card.auth-enter > .auth-form.form-slide-right { animation: form-in-right 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.card.auth-enter > .auth-form.form-slide-left { animation: form-in-left 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.auth-form > * { animation: rise-in 0.45s cubic-bezier(0.22, 1, 0.36, 1) both; }
+.auth-form > *:nth-child(1) { animation-delay: 0.03s; }
+.auth-form > *:nth-child(2) { animation-delay: 0.08s; }
+.auth-form > *:nth-child(3) { animation-delay: 0.13s; }
+.auth-form > *:nth-child(4) { animation-delay: 0.18s; }
+.auth-form > *:nth-child(5) { animation-delay: 0.23s; }
+
+@media (prefers-reduced-motion: reduce) {
+  .reel-splash { display: none; }
+  .auth-shell::before { animation: none; }
+}
