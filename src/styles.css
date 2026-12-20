@@ -1271,3 +1271,14 @@ input:focus, .auth input:focus, .sheet-form input:focus {
 }
 .card.hero .over-text { color: #ffe0d1; }
 .card.hero .notice.error { background: rgba(255, 250, 242, 0.95); }
+
+/* Page chrome: beige everywhere, so phone status/nav bars,
+   overscroll and uncovered edges never show old purple. */
+:root { color-scheme: light; }
+html {
+  background: #f7efe3;
+}
+body {
+  background-color: #f7efe3;
+  min-height: 100dvh;
+}
