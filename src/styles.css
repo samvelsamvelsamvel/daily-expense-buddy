@@ -757,83 +757,295 @@ body:has(.auth-shell) .manual-btn {
 .card.hero > * { position: relative; z-index: 1; }
 @media (prefers-reduced-motion: reduce) { .collapsible { transition: none; } }
 
-/* --- Spent today: always-active animation (Samvel asked) ---
-   Gradient keeps flowing, waves drift, shine sweeps every few seconds.
-   Numbers stay still and readable. Transform/opacity/background-position only. */
+/* --- Spent today: MAX always-active animation v2 (Samvel: "make more active") ---
+   Fast multi-colour flowing gradient, big layered waves, rising sparkle
+   particles, frequent shine, glowing colour-cycling ring, bouncing icon,
+   glowing amount, gentle card float. Transform/opacity/background-position
+   only; amount stays readable. All off under prefers-reduced-motion. */
+@keyframes spent-today-max-bg {
+  0% { background-position: 0% 50%; }
+  50% { background-position: 55% 30%; }
+  100% { background-position: 100% 50%; }
+}
+@keyframes spent-today-max-float {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(0, -3px, 0); }
+}
 @keyframes spent-today-flow {
-  from { background-position: 0% 50%; }
-  to { background-position: 100% 50%; }
+  from { background-position: 0% 50%; transform: scale(1.15) rotate(-2deg); }
+  to { background-position: 100% 50%; transform: scale(1.15) rotate(2deg); }
 }
 @keyframes spent-today-wave-a {
-  from { transform: translate3d(-6%, 0, 0) rotate(-4deg); }
-  to { transform: translate3d(7%, -10px, 0) rotate(3deg); }
+  from { transform: translate3d(-14%, 8px, 0) rotate(-6deg) scaleY(1); }
+  to { transform: translate3d(12%, -16px, 0) rotate(5deg) scaleY(1.18); }
 }
 @keyframes spent-today-wave-b {
-  from { transform: translate3d(8%, 6px, 0) rotate(3deg); }
-  to { transform: translate3d(-7%, -6px, 0) rotate(-3deg); }
+  from { transform: translate3d(13%, -6px, 0) rotate(5deg) scaleY(1.15); }
+  to { transform: translate3d(-13%, 10px, 0) rotate(-5deg) scaleY(0.95); }
+}
+@keyframes spent-today-wave-c {
+  from { transform: translate3d(-10%, -12px, 0) rotate(3deg); }
+  to { transform: translate3d(14%, 4px, 0) rotate(-4deg); }
+}
+@keyframes spent-today-particle-rise {
+  0% { transform: translate3d(0, 0, 0) scale(0.6) rotate(0deg); opacity: 0; }
+  12% { opacity: 1; }
+  55% { transform: translate3d(10px, -105px, 0) scale(1.15) rotate(140deg); opacity: 0.95; }
+  100% { transform: translate3d(-8px, -205px, 0) scale(0.8) rotate(300deg); opacity: 0; }
 }
 @keyframes spent-today-shine {
-  0%, 55% { transform: translate3d(-160%, 0, 0) skewX(-18deg); opacity: 0; }
-  62% { opacity: 1; }
-  88%, 100% { transform: translate3d(380%, 0, 0) skewX(-18deg); opacity: 0; }
+  0%, 38% { transform: translate3d(-170%, 0, 0) skewX(-18deg); opacity: 0; }
+  48% { opacity: 1; }
+  82%, 100% { transform: translate3d(390%, 0, 0) skewX(-18deg); opacity: 0; }
 }
-@keyframes spent-today-glow {
-  from { box-shadow: 0 18px 38px rgba(60, 40, 140, 0.32); }
-  to { box-shadow: 0 20px 46px rgba(109, 75, 216, 0.48); }
+@keyframes spent-today-ring-pulse {
+  0% { border-color: rgba(126, 224, 255, 0.95); box-shadow: inset 0 0 18px rgba(126,224,255,0.55), 0 0 22px rgba(53,182,242,0.55); }
+  33% { border-color: rgba(255, 179, 226, 0.95); box-shadow: inset 0 0 18px rgba(255,179,226,0.55), 0 0 22px rgba(242,143,208,0.6); }
+  66% { border-color: rgba(201, 167, 255, 0.95); box-shadow: inset 0 0 18px rgba(201,167,255,0.6), 0 0 24px rgba(138,99,232,0.65); }
+  100% { border-color: rgba(126, 224, 255, 0.95); box-shadow: inset 0 0 18px rgba(126,224,255,0.55), 0 0 22px rgba(53,182,242,0.55); }
 }
-@keyframes spent-today-icon-float {
-  from { transform: translate3d(0, 0, 0) rotate(-4deg); }
-  to { transform: translate3d(0, -4px, 0) rotate(5deg); }
+@keyframes spent-today-icon-bounce {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-8deg) scale(1); }
+  35% { transform: translate3d(2px, -8px, 0) rotate(9deg) scale(1.22); }
+  65% { transform: translate3d(-2px, -3px, 0) rotate(-3deg) scale(1.1); }
 }
-.card.hero.spent-today-always {
+@keyframes spent-today-amount-glow {
+  from { transform: scale(1); text-shadow: 0 6px 22px rgba(10,6,40,0.35), 0 0 6px rgba(126,224,255,0.25); }
+  to { transform: scale(1.025); text-shadow: 0 6px 22px rgba(10,6,40,0.35), 0 0 22px rgba(255,179,226,0.85); }
+}
+@keyframes spent-today-label-shimmer {
+  from { background-position: 0% 50%; }
+  to { background-position: 200% 50%; }
+}
+@keyframes spent-today-bar-flow {
+  from { background-position: 0% 50%; }
+  to { background-position: 200% 50%; }
+}
+.card.hero.spent-today-max {
   isolation: isolate;
+  background: linear-gradient(120deg, #1d0f4d 0%, #4b2bb8 22%, #2456e6 42%, #12b5e5 58%, #c44fd8 78%, #ff7ac2 100%);
+  background-size: 300% 300%;
   animation:
     home-card-in 0.65s cubic-bezier(0.22, 1, 0.36, 1) backwards,
-    spent-today-glow 4.5s ease-in-out infinite alternate;
+    spent-today-max-bg 4.5s ease-in-out infinite alternate,
+    spent-today-max-float 2.6s ease-in-out 0.85s infinite alternate;
+  animation-delay: 0.1s, 0s, 0.85s;
 }
 .card.hero .spent-today-flow,
 .card.hero .spent-today-wave,
-.card.hero .spent-today-shine {
+.card.hero .spent-today-particles,
+.card.hero .spent-today-shine,
+.card.hero .spent-today-ring {
   position: absolute; pointer-events: none; z-index: 0;
 }
 .spent-today-flow {
-  inset: 0;
-  background: linear-gradient(120deg,
+  inset: -12%;
+  background: linear-gradient(115deg,
     rgba(53, 182, 242, 0) 0%,
-    rgba(53, 182, 242, 0.20) 30%,
-    rgba(242, 143, 208, 0.18) 55%,
-    rgba(138, 99, 232, 0) 85%);
-  background-size: 220% 220%;
-  animation: spent-today-flow 8s ease-in-out infinite alternate;
+    rgba(53, 182, 242, 0.45) 28%,
+    rgba(255, 122, 194, 0.42) 52%,
+    rgba(126, 224, 255, 0.35) 72%,
+    rgba(138, 99, 232, 0) 100%);
+  background-size: 230% 230%;
+  animation: spent-today-flow 4s ease-in-out infinite alternate;
+  will-change: transform, background-position;
 }
 .spent-today-wave {
-  left: -25%; width: 150%; height: 120px;
+  left: -30%; width: 160%; height: 175px;
   border-radius: 50%;
   will-change: transform;
 }
 .spent-today-wave-a {
-  bottom: -78px;
-  background: radial-gradient(ellipse at center, rgba(126, 224, 255, 0.32), rgba(126, 224, 255, 0) 70%);
-  animation: spent-today-wave-a 7s ease-in-out infinite alternate;
+  bottom: -105px;
+  background: radial-gradient(ellipse at center, rgba(126, 224, 255, 0.65), rgba(126, 224, 255, 0) 68%);
+  animation: spent-today-wave-a 4.4s ease-in-out infinite alternate;
 }
 .spent-today-wave-b {
-  bottom: -92px;
-  background: radial-gradient(ellipse at center, rgba(255, 179, 226, 0.30), rgba(255, 179, 226, 0) 70%);
-  animation: spent-today-wave-b 9.5s ease-in-out infinite alternate;
+  bottom: -125px;
+  background: radial-gradient(ellipse at center, rgba(255, 122, 194, 0.6), rgba(255, 122, 194, 0) 68%);
+  animation: spent-today-wave-b 5.8s ease-in-out infinite alternate;
 }
+.spent-today-wave-c {
+  top: -130px;
+  background: radial-gradient(ellipse at center, rgba(201, 167, 255, 0.55), rgba(201, 167, 255, 0) 68%);
+  animation: spent-today-wave-c 3.8s ease-in-out infinite alternate;
+}
+.spent-today-particles { inset: 0; overflow: hidden; }
+.spent-today-particles i {
+  position: absolute; bottom: -14px;
+  width: 7px; height: 7px; border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 10px 3px rgba(255,255,255,0.75);
+  opacity: 0;
+  animation: spent-today-particle-rise 3.6s ease-in infinite;
+  will-change: transform, opacity;
+}
+.spent-today-particles i:nth-child(1) { left: 6%;  background: #7ee0ff; animation-delay: 0s; }
+.spent-today-particles i:nth-child(2) { left: 16%; background: #ffb3e2; width: 9px; height: 9px; animation-delay: 0.7s; animation-duration: 4.2s; }
+.spent-today-particles i:nth-child(3) { left: 27%; background: #fff3a6; animation-delay: 1.5s; animation-duration: 3.2s; }
+.spent-today-particles i:nth-child(4) { left: 38%; background: #c9a7ff; width: 6px; height: 6px; animation-delay: 0.35s; }
+.spent-today-particles i:nth-child(5) { left: 49%; background: #7ee0ff; width: 10px; height: 10px; animation-delay: 2s; animation-duration: 4.5s; }
+.spent-today-particles i:nth-child(6) { left: 60%; background: #ff7ac2; animation-delay: 1.1s; animation-duration: 3.4s; }
+.spent-today-particles i:nth-child(7) { left: 70%; background: #fff; width: 6px; height: 6px; animation-delay: 2.6s; }
+.spent-today-particles i:nth-child(8) { left: 80%; background: #a6ffd9; width: 9px; height: 9px; animation-delay: 0.9s; animation-duration: 4s; }
+.spent-today-particles i:nth-child(9) { left: 89%; background: #ffb3e2; animation-delay: 1.8s; animation-duration: 3.3s; }
+.spent-today-particles i:nth-child(10) { left: 95%; background: #7ee0ff; width: 6px; height: 6px; animation-delay: 3s; animation-duration: 3.9s; }
 .spent-today-shine {
-  top: 0; bottom: 0; left: 0; width: 42%;
-  background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,0.20), rgba(255,255,255,0));
-  animation: spent-today-shine 5.5s ease-in-out infinite;
+  top: 0; bottom: 0; left: 0; width: 46%;
+  background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,255,255,0.38), rgba(255,255,255,0));
+  animation: spent-today-shine 2.8s ease-in-out infinite;
+}
+.spent-today-ring {
+  inset: 0; border-radius: inherit;
+  border: 2px solid rgba(126, 224, 255, 0.95);
+  animation: spent-today-ring-pulse 3s linear infinite;
+  z-index: 2;
 }
 .spent-today-icon {
-  display: inline-block;
-  animation: spent-today-icon-float 3s ease-in-out infinite alternate;
+  display: inline-block; font-size: 1.25em;
+  animation: spent-today-icon-bounce 1.7s ease-in-out infinite;
+  will-change: transform;
+}
+.card.hero .spent-today-label {
+  font-weight: 700; letter-spacing: 0.04em;
+  background: linear-gradient(90deg, #fff, #7ee0ff, #ffb3e2, #fff);
+  background-size: 200% 100%;
+  -webkit-background-clip: text; background-clip: text;
+  -webkit-text-fill-color: transparent; color: transparent;
+  animation: spent-today-label-shimmer 2.4s linear infinite;
+}
+.spent-today-label .spent-today-icon { -webkit-text-fill-color: initial; }
+.card.hero .spent-today-amount {
+  transform-origin: left center;
+  animation: spent-today-amount-glow 2.2s ease-in-out infinite alternate;
+  will-change: transform;
+}
+.card.hero.spent-today-max .progress-bar {
+  background: linear-gradient(90deg, #7ee0ff, #c9a7ff, #ff7ac2, #ffe29a, #7ee0ff);
+  background-size: 220% 100%;
+  animation: bar-grow 0.85s cubic-bezier(0.22, 1, 0.36, 1) backwards,
+    spent-today-bar-flow 1.8s linear infinite;
+}
+.card.hero.spent-today-max .progress-bar.over {
+  background: linear-gradient(90deg, #ff8a80, #ff5252, #ffb3e2, #ff8a80);
+  background-size: 220% 100%;
+}
+.card.hero.spent-today-max .progress-bar::after {
+  animation-duration: 1.4s;
 }
 @media (prefers-reduced-motion: reduce) {
-  .card.hero.spent-today-always,
-  .spent-today-flow, .spent-today-wave, .spent-today-shine, .spent-today-icon {
+  .card.hero.spent-today-max,
+  .spent-today-flow, .spent-today-wave, .spent-today-shine,
+  .spent-today-icon, .spent-today-ring, .spent-today-label,
+  .spent-today-amount, .spent-today-particles i,
+  .card.hero.spent-today-max .progress-bar {
     animation: none !important;
   }
-  .spent-today-shine { display: none; }
+  .spent-today-shine, .spent-today-particles { display: none; }
+  .card.hero .spent-today-label {
+    background: none; -webkit-text-fill-color: currentColor; color: rgba(255,255,255,0.9);
+  }
+}
+
+/* Spent today extra (Samvel: "Like twinkle and back a circle spinning") */
+@keyframes spent-today-ring-spin {
+  from { transform: translate(-50%, -50%) rotate(0deg); }
+  to { transform: translate(-50%, -50%) rotate(360deg); }
+}
+@keyframes spent-today-ring-spin-rev {
+  from { transform: translate(-50%, -50%) rotate(360deg); }
+  to { transform: translate(-50%, -50%) rotate(0deg); }
+}
+@keyframes spent-today-twinkle-star {
+  0%, 100% { transform: scale(0.3) rotate(0deg); opacity: 0.1; }
+  45% { transform: scale(1.25) rotate(45deg); opacity: 1; }
+  70% { transform: scale(0.7) rotate(70deg); opacity: 0.55; }
+}
+.card.hero .spent-today-rings,
+.card.hero .spent-today-twinkle {
+  position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+}
+.spent-today-rings i {
+  position: absolute; left: 72%; top: 52%;
+  border-radius: 50%;
+  will-change: transform;
+}
+.spent-today-rings i:first-child {
+  width: 230px; height: 230px;
+  border: 3px dashed rgba(255, 255, 255, 0.55);
+  box-shadow: 0 0 26px rgba(126, 224, 255, 0.45), inset 0 0 26px rgba(255, 179, 226, 0.3);
+  animation: spent-today-ring-spin 10s linear infinite;
+}
+.spent-today-rings i:last-child {
+  width: 155px; height: 155px;
+  border: 2px dotted rgba(255, 227, 154, 0.75);
+  background: conic-gradient(from 0deg, rgba(255,255,255,0.16), rgba(255,255,255,0) 28%, rgba(126,224,255,0.2) 52%, rgba(255,255,255,0) 76%, rgba(255,179,226,0.18));
+  animation: spent-today-ring-spin-rev 7s linear infinite;
+}
+.spent-today-twinkle i {
+  position: absolute;
+  font-style: normal; line-height: 1;
+  color: #fff;
+  text-shadow: 0 0 8px rgba(255,255,255,0.95), 0 0 16px rgba(126,224,255,0.8);
+  opacity: 0.1;
+  animation: spent-today-twinkle-star 1.9s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+.spent-today-twinkle i:nth-child(1) { left: 5%; top: 14%; font-size: 15px; animation-delay: 0s; }
+.spent-today-twinkle i:nth-child(2) { left: 15%; top: 62%; font-size: 11px; color: #ffe29a; animation-delay: 0.5s; }
+.spent-today-twinkle i:nth-child(3) { left: 24%; top: 26%; font-size: 18px; color: #ffb3e2; animation-delay: 1s; }
+.spent-today-twinkle i:nth-child(4) { left: 34%; top: 78%; font-size: 12px; animation-delay: 0.25s; }
+.spent-today-twinkle i:nth-child(5) { left: 43%; top: 12%; font-size: 13px; color: #7ee0ff; animation-delay: 1.4s; }
+.spent-today-twinkle i:nth-child(6) { left: 52%; top: 56%; font-size: 16px; animation-delay: 0.8s; }
+.spent-today-twinkle i:nth-child(7) { left: 61%; top: 20%; font-size: 11px; color: #ffe29a; animation-delay: 1.7s; }
+.spent-today-twinkle i:nth-child(8) { left: 69%; top: 82%; font-size: 15px; color: #a6ffd9; animation-delay: 0.4s; }
+.spent-today-twinkle i:nth-child(9) { left: 77%; top: 34%; font-size: 19px; animation-delay: 1.2s; }
+.spent-today-twinkle i:nth-child(10) { left: 85%; top: 66%; font-size: 12px; color: #ffb3e2; animation-delay: 0.65s; }
+.spent-today-twinkle i:nth-child(11) { left: 92%; top: 16%; font-size: 15px; color: #7ee0ff; animation-delay: 1.55s; }
+.spent-today-twinkle i:nth-child(12) { left: 11%; top: 86%; font-size: 13px; animation-delay: 1.85s; }
+.spent-today-twinkle i:nth-child(13) { left: 47%; top: 88%; font-size: 11px; color: #ffe29a; animation-delay: 0.95s; }
+.spent-today-twinkle i:nth-child(14) { left: 88%; top: 88%; font-size: 16px; animation-delay: 0.15s; }
+@media (prefers-reduced-motion: reduce) {
+  .spent-today-rings i, .spent-today-twinkle i { animation: none !important; }
+  .spent-today-twinkle { display: none; }
+}
+
+/* Spent today glows/halos (Samvel: "some hlows" = glows) */
+@keyframes spent-today-glow-orb {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1); opacity: 0.55; }
+  50% { transform: translate3d(16px, -14px, 0) scale(1.3); opacity: 0.95; }
+}
+@keyframes spent-today-glow-orb-b {
+  0%, 100% { transform: translate3d(0, 0, 0) scale(1.25); opacity: 0.9; }
+  50% { transform: translate3d(-18px, 12px, 0) scale(0.95); opacity: 0.5; }
+}
+.card.hero .spent-today-glows {
+  position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+}
+.spent-today-glows i {
+  position: absolute; border-radius: 50%;
+  will-change: transform, opacity;
+}
+.spent-today-glows i:nth-child(1) {
+  width: 190px; height: 190px; left: -55px; top: -75px;
+  background: radial-gradient(circle, rgba(126,224,255,0.85), rgba(126,224,255,0) 68%);
+  animation: spent-today-glow-orb 3.4s ease-in-out infinite;
+}
+.spent-today-glows i:nth-child(2) {
+  width: 220px; height: 220px; right: -70px; top: -60px;
+  background: radial-gradient(circle, rgba(255,122,194,0.8), rgba(255,122,194,0) 68%);
+  animation: spent-today-glow-orb-b 4.2s ease-in-out infinite;
+}
+.spent-today-glows i:nth-child(3) {
+  width: 170px; height: 170px; left: 34%; bottom: -95px;
+  background: radial-gradient(circle, rgba(201,167,255,0.85), rgba(201,167,255,0) 68%);
+  animation: spent-today-glow-orb 3.9s ease-in-out 0.7s infinite;
+}
+.spent-today-glows i:nth-child(4) {
+  width: 130px; height: 130px; right: 16%; bottom: -55px;
+  background: radial-gradient(circle, rgba(255,227,154,0.75), rgba(255,227,154,0) 68%);
+  animation: spent-today-glow-orb-b 3.1s ease-in-out 1.1s infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .spent-today-glows i { animation: none !important; }
 }

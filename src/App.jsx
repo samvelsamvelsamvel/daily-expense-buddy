@@ -694,13 +694,24 @@ function HomeScreen({ user }) {
         <p key="monthly-alert" className="notice alert-slide">🔔 Monthly alert: {Math.round((monthTotal / (dailyLimit * 30)) * 100)}% of your monthly budget used.</p>
       ) : null}
 
-      <section key="hero" className="card hero home-rise spent-today-always" style={{ animationDelay: '0.1s' }}>
+      <section key="hero" className="card hero home-rise spent-today-always spent-today-max">
         <span className="spent-today-flow" aria-hidden="true" />
         <span className="spent-today-wave spent-today-wave-a" aria-hidden="true" />
         <span className="spent-today-wave spent-today-wave-b" aria-hidden="true" />
+        <span className="spent-today-wave spent-today-wave-c" aria-hidden="true" />
+        <span className="spent-today-particles" aria-hidden="true">
+          <i /><i /><i /><i /><i /><i /><i /><i /><i /><i />
+        </span>
+        <span className="spent-today-glows" aria-hidden="true"><i /><i /><i /><i /></span>
+        <span className="spent-today-rings" aria-hidden="true"><i /><i /></span>
+        <span className="spent-today-twinkle" aria-hidden="true">
+          <i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i>
+          <i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i><i>✦</i>
+        </span>
         <span className="spent-today-shine" aria-hidden="true" />
-        <p className="muted"><span className="spent-today-icon" aria-hidden="true">💸</span> Spent today</p>
-        <p className="big"><AnimatedRupees value={todayTotal} /></p>
+        <span className="spent-today-ring" aria-hidden="true" />
+        <p className="muted spent-today-label"><span className="spent-today-icon" aria-hidden="true">💸</span> Spent today</p>
+        <p className="big spent-today-amount"><AnimatedRupees value={todayTotal} /></p>
         <div className="progress" aria-hidden="true">
           <div
             className={overLimit ? 'progress-bar over' : 'progress-bar'}
