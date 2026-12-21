@@ -1485,6 +1485,7 @@ function YourData({ user, t, online, expenses, dailyLimit, goal, currency, lang,
   const [preview, setPreview] = useState(null);
   const [restoreSettings, setRestoreSettings] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [dataOpen, setDataOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteText, setDeleteText] = useState('');
   const [deletePassword, setDeletePassword] = useState('');
@@ -1663,8 +1664,14 @@ function YourData({ user, t, online, expenses, dailyLimit, goal, currency, lang,
 
   return (
     <section className="card home-rise your-data" style={{ animationDelay: '0.68s' }}>
-      <h2>💾 {t('yourData')}</h2>
-      <p className="muted">{t('yourDataHint')}</p>
+      <button type="button" className="daily-report-toggle your-data-toggle" aria-expanded={dataOpen}
+        onClick={() => setDataOpen(!dataOpen)}>
+        <span>💾 {t('yourData')}</span>
+        <span>{dataOpen ? t('close') : t('open')} <span className={dataOpen ? 'chevron open' : 'chevron'} aria-hidden="true">▸</span></span>
+      </button>
+      <div className={dataOpen ? 'collapsible open' : 'collapsible'} aria-hidden={!dataOpen}>
+      <div className="collapsible-inner your-data-body">
+      <p className="muted small your-data-hint">{t('yourDataHint')}</p>
       {message && <p className="notice success alert-slide" role="status">{message}</p>}
       {error && <p className="notice error alert-slide" role="alert">{error}</p>}
       <div className="data-actions">
@@ -1724,6 +1731,8 @@ function YourData({ user, t, online, expenses, dailyLimit, goal, currency, lang,
         >
           🗑️ {t('deleteAccount')}
         </button>
+      </div>
+      </div>
       </div>
 
       {deleteOpen && (

@@ -1647,6 +1647,16 @@ body:has(.auth-shell) .manual-btn {
   position: absolute; width: 1px; height: 1px; overflow: hidden;
   clip: rect(0 0 0 0); white-space: nowrap;
 }
+/* Clean collapsible option: closed by default, one tidy row */
+.your-data-toggle { min-height: 56px; }
+.your-data-body { padding-top: 4px; }
+.your-data-hint { margin: 10px 2px 0; }
+.your-data .data-actions { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 6px; }
+.your-data .data-btn, .your-data .primary.small-btn {
+  width: 100%; min-height: 52px; font-weight: 700; border-radius: 16px;
+  padding: 12px 18px; text-align: left; box-sizing: border-box;
+}
+.your-data .restore-preview .data-actions { margin-bottom: 0; }
 .data-actions { display: flex; flex-wrap: wrap; gap: 10px; margin: 12px 0 6px; }
 .data-btn { min-height: 48px; font-weight: 700; border-radius: 999px; padding: 10px 18px; }
 .data-btn.danger-outline { color: #b3261e; border-color: rgba(179, 38, 30, 0.5); }
@@ -1664,7 +1674,7 @@ body:has(.auth-shell) .manual-btn {
   margin-top: 16px; padding-top: 14px;
   border-top: 1px solid rgba(179, 38, 30, 0.25);
 }
-.danger-zone .danger-link { font-weight: 800; font-size: 1rem; min-height: 44px; }
+.danger-zone .danger-link { font-weight: 800; font-size: 1rem; min-height: 52px; width: 100%; text-align: left; padding: 12px 4px; }
 .delete-overlay {
   position: fixed; inset: 0; z-index: 90; overflow-y: auto;
   background: rgba(43, 26, 18, 0.66); padding: 18px 12px 40px;
@@ -1720,8 +1730,6 @@ body:has(.auth-shell) .manual-btn {
   .home-expenses .expense-list {
     display: grid; grid-template-columns: 1fr 1fr; gap: 8px 18px;
   }
-  .your-data .data-actions { flex-wrap: nowrap; }
-  .your-data .data-btn { flex: 1 1 0; }
   /* Auth stays a centred, intentional column with more air. */
   .shell.auth-shell { max-width: 560px; border-radius: 0 0 28px 28px; }
   body:has(.auth-shell) .manual-bar { right: max(16px, calc(50% - 264px)); }
