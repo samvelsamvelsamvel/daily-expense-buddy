@@ -24,7 +24,7 @@ create table if not exists public.expenses (
   -- custom categories each user creates by typing a name under Other.
   category text not null
     check (char_length(trim(category)) between 1 and 30),
-  note text not null default '',
+  note text not null default '' check (char_length(note) <= 120),
   expense_date date not null default current_date,
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now()
@@ -47,6 +47,7 @@ create index if not exists expenses_user_date_idx
 create or replace function public.set_updated_at()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
   new.updated_at = now();
@@ -183,3 +184,31 @@ $$;
 revoke all on function public.delete_my_account() from public;
 revoke all on function public.delete_my_account() from anon;
 grant execute on function public.delete_my_account() to authenticated;
+
+-- ---------- Extra validation hardening (existing projects) ----------
+-- Run this whole file once more in the SQL Editor to apply these on the
+-- live project (safe to re-run; no data is deleted). They match the
+-- limits the app already enforces in the browser, so normal use is
+-- unaffected; they only stop oversized values sent straight to the API.
+do $$
+begin
+  if not exists (select 1 from pg_constraint where conname = 'expenses_note_length_check') then
+    alter table public.expenses
+      add constraint expenses_note_length_check check (char_length(note) <= 120);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'user_settings_goal_name_length_check') then
+    alter table public.user_settings
+      add constraint user_settings_goal_name_length_check
+      check (goal_name is null or char_length(goal_name) <= 60);
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'user_settings_goal_amount_check') then
+    alter table public.user_settings
+      add constraint user_settings_goal_amount_check
+      check (goal_amount is null or (goal_amount >= 0 and goal_amount <= 9999999999.99));
+  end if;
+  if not exists (select 1 from pg_constraint where conname = 'user_settings_goal_saved_check') then
+    alter table public.user_settings
+      add constraint user_settings_goal_saved_check
+      check (goal_saved is null or (goal_saved >= 0 and goal_saved <= 9999999999.99));
+  end if;
+end $$;

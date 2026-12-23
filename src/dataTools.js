@@ -90,7 +90,11 @@ export function buildBackup({ expenses, dailyLimit, goal, currency, language }) 
 }
 
 function csvCell(value) {
-  const s = String(value ?? '');
+  let s = String(value ?? '');
+  // CSV formula injection guard: a note/category starting with =, +, -,
+  // @, tab or carriage return could run as a formula when the export is
+  // opened in a spreadsheet. Prefixing with an apostrophe keeps it text.
+  if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
   return /[",\n]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
 }
 export function expensesToCsv(expenses) {
@@ -161,8 +165,8 @@ export function parseBackup(text) {
     dailyLimit,
     goal: {
       name: String(rawGoal.name || '').slice(0, 60),
-      amount: Number.isFinite(goalAmount) && goalAmount >= 0 ? Math.round(goalAmount * 100) / 100 : 0,
-      saved: Number.isFinite(goalSaved) && goalSaved >= 0 ? Math.round(goalSaved * 100) / 100 : 0,
+      amount: Number.isFinite(goalAmount) && goalAmount >= 0 && goalAmount <= 9999999999.99 ? Math.round(goalAmount * 100) / 100 : 0,
+      saved: Number.isFinite(goalSaved) && goalSaved >= 0 && goalSaved <= 9999999999.99 ? Math.round(goalSaved * 100) / 100 : 0,
     },
   };
   const prefs = data.preferences && typeof data.preferences === 'object' ? data.preferences : {};
